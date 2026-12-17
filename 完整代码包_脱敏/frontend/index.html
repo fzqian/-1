@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>体德智训朋友圈宣发排期</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" crossorigin="anonymous"></script>
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#fff; --line:#e2e5ea; --text:#1f2329; --muted:#7b828c;
+  --orange:#f4a460; --orange-h:#fde3d0; --brand:#2f6fd0; --cancel:#c0392b; --cancel-bg:#fdecea;
+  --warn:#e74c3c; --warn-bg:#fdecea; --ok:#16856a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+.wrap{max-width:1220px;margin:0 auto;padding:22px 20px 40px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+h1{font-size:22px;font-weight:600}
+.tag{background:#eef0f3;color:var(--muted);padding:3px 10px;border-radius:12px;font-size:12px}
+.tag.week{background:var(--orange-h);color:#a35a1c;font-weight:600}
+.sub{color:var(--muted);font-size:12px;margin-bottom:16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+button{font-family:inherit;font-size:12px;padding:8px 13px;border:1px solid var(--line);background:#fff;border-radius:7px;cursor:pointer;color:var(--text)}
+button:hover{border-color:#b9c0c9;background:#fafbfc}
+button.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+button.primary:hover{background:#255cb0}
+button.export{background:var(--orange);color:#fff;border-color:#e8934e;font-weight:600}
+button.export:hover{background:#e8934e}
+button.danger{color:var(--cancel);border-color:#f0c9c4}
+button.danger:hover{background:var(--cancel-bg);border-color:var(--cancel)}
+.wkpick{font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
+.wkpick input{font-size:11px;padding:3px 6px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.sp{width:10px}
+.more-wrap{position:relative}
+.more-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:180px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;display:none;flex-direction:column;gap:4px}
+.more-menu button{width:100%;text-align:left;white-space:nowrap}
+.more-menu .autodel{width:100%}
+
+/* 排期表：仿原表格，6 列 */
+.sheet{background:#fff;border:1px solid #cfd3d9;border-radius:6px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+.sheet-title{background:linear-gradient(180deg,#f8b277,#f4a460);color:#3a2a17;text-align:center;font-size:19px;font-weight:700;padding:13px;border-bottom:2px solid #e8934e;letter-spacing:.5px}
+table.grid{width:100%;border-collapse:collapse;table-layout:fixed}
+table.grid th,table.grid td{border:1px solid #c9ced6;padding:0;vertical-align:middle}
+table.grid th{background:var(--orange-h);color:#333;font-weight:700;text-align:center;font-size:14px;padding:9px 4px}
+.c-date{width:12%}.c-time{width:10%}.c-form{width:8%}.c-name{width:36%}.c-who{width:16%}.c-state{width:18%}
+tr.data td{height:46px;text-align:center;font-size:14px}
+tr.data td.name{text-align:left;padding:6px 8px;line-height:1.4}
+tr.data td.date{font-weight:700;background:#fffdfb;font-size:14px}
+tr.data.alt td{background:#fbfcfd}
+tr.data.alt td.date{background:#faf8f5}
+/* 周末行：浅蓝底 + 左侧蓝条，与工作日区分 */
+tr.data.wkend td{background:#eef5fd}
+tr.data.wkend td.date{background:#e2eefc;font-weight:700;color:#22558f;box-shadow:inset 3px 0 0 var(--brand)}
+tr.data.wkend.alt td{background:#f3f8fe}
+tr.data.wkend.alt td.date{background:#e8f1fd}
+.nm{font-weight:600}
+.nm-edit{cursor:text;border-radius:4px;padding:1px 3px;transition:background .12s,box-shadow .12s}
+.nm-edit:hover{background:#fff6ea;box-shadow:inset 0 0 0 1px var(--orange)}
+.nm-edit:focus{outline:none;background:#fff;box-shadow:inset 0 0 0 2px var(--orange)}
+body.readonly .nm-edit{pointer-events:none}
+.row-cancel{text-decoration:line-through;color:var(--cancel);opacity:.75}
+.cancel-tag{font-size:11px;color:var(--cancel);font-weight:400}
+.inline{width:100%;height:100%;border:none;background:transparent;font-family:inherit;font-size:13px;text-align:center;color:var(--text);padding:4px 3px;border-radius:4px;outline:none}
+.inline:hover{background:#f4f6f9}
+.inline:focus{background:#fff;box-shadow:inset 0 0 0 2px var(--brand)}
+select.inline{cursor:pointer;appearance:none}
+select.inline.st-已发,select.inline.st-ok{color:var(--ok);font-weight:600}
+select.inline.st-延期未发,select.inline.st-不在私域发,select.inline.st-delay,select.inline.st-no{color:#c2681a}
+select.inline.st-新增,select.inline.st-new{color:var(--brand);font-weight:700}
+.mbtn{border:none;background:transparent;color:#a9b1bb;cursor:pointer;font-size:11px;padding:2px 5px;border-radius:4px;line-height:1.2;font-weight:400}
+.mbtn:hover{background:#eef0f3;color:var(--text)}
+.mbtn.x:hover{background:var(--cancel-bg);color:var(--cancel)}
+.mbtn.out{color:#9aa5b1}
+.mbtn.out:hover{background:#e8f0fe;color:var(--brand)}
+.mbtn.restore{color:var(--brand);font-size:11px}
+/* 间隔冲突高亮 */
+td.dup,td.dup-day{background:var(--warn-bg)!important;box-shadow:inset 0 0 0 2px var(--warn);color:var(--warn);font-weight:700;animation:dupflash 1.2s ease-out 2}
+td.dup-day{font-size:13px}
+@keyframes dupflash{0%,100%{background:var(--warn-bg)}50%{background:#ffc9c4}}
+/* 时间/状态下拉：限制在单元格内，禁止撑宽换行 */
+.sheet table.grid tr.data td:has(select){overflow:hidden}
+.sheet table.grid tr.data td select.inline{width:100%;max-width:100%;min-width:0;box-sizing:border-box;text-align-last:center}
+.sheet table.grid tr.data td.name{text-align:left}
+/* 冲突标记改为右上角红点，绝对定位，不占布局也不撑高行 */
+.sheet table.grid td.dup{position:relative;padding-right:12px}
+.dup-flag{
+  position:absolute;top:2px;right:2px;z-index:2;
+  width:13px;height:13px;line-height:13px;border-radius:50%;
+  background:var(--warn);color:#fff;font-size:9px;font-weight:700;
+  text-align:center;margin:0;cursor:help;
+}
+.sheet-foot{border-top:1px solid #c9ced6;background:#fdfdfd;color:#666;font-size:12px;padding:9px 12px}
+.sheet-foot .alert{color:var(--warn);font-weight:700}
+.sheet-foot .alert{display:inline-block;margin-right:8px}
+.sheet-foot .fix-btn{
+  margin-left:8px;border:1px solid #f0b8b2;background:#fff;color:var(--warn);
+  font-size:11px;font-weight:700;border-radius:20px;padding:2px 10px;cursor:pointer;
+  vertical-align:1px;transition:background .12s,border-color .12s;
+}
+.sheet-foot .fix-btn:hover{background:#fdeeec;border-color:#e79b93}
+body.readonly .sheet-foot .fix-btn{display:none}
+
+/* 下方工具区 */
+.lower{display:grid;grid-template-columns:1.45fr 1fr;gap:14px;margin-top:16px}
+@media(max-width:980px){.lower{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.import-cta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 14px;background:#eef4ff;border-bottom:1px solid #c9d6e8}
+.import-cta .ict-title{font-size:14px;font-weight:600;color:var(--brand);white-space:nowrap}
+.import-cta .ict-desc{font-size:11px;color:var(--muted);flex:1;min-width:170px;line-height:1.5}
+.import-cta button.primary{font-size:13px;padding:9px 18px;white-space:nowrap}
+.ph{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:#fafbfc}
+.ph h2{font-size:14px;font-weight:600}
+.ph .n{font-size:11px;color:var(--muted)}
+.pb{padding:12px 14px}
+.sect{margin-bottom:14px}.sect:last-child{margin-bottom:0}
+.st2{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:7px}
+/* 填报框 */
+textarea{font-family:inherit;font-size:12.5px;width:100%;border:1px solid var(--line);border-radius:7px;padding:9px 10px;line-height:1.75;resize:vertical;background:#fff;color:var(--text);outline:none}
+textarea:focus{border-color:var(--brand)}
+.act-row{display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap}
+.hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.65}
+.hint b{color:var(--text)}
+/* 待排 */
+.pool-head{display:grid;grid-template-columns:1fr 74px 64px 70px 44px 44px 52px;gap:5px;padding:0 7px 5px;font-size:11px;color:var(--muted);font-weight:600;text-align:center}
+.pool-head span:first-child{text-align:left}
+.pool-row{display:grid;grid-template-columns:1fr 74px 64px 70px 44px 44px 52px;gap:5px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:7px;margin-bottom:6px;background:#fff;font-size:12px}
+.pool-row.next{border-color:#c9d6e8;background:#f6f9ff}
+.tag-next{display:inline-block;font-size:10px;color:#35629c;background:#e8f0fc;border-radius:4px;padding:1px 4px;margin-left:4px;vertical-align:middle}
+.pool-row.dup{border-color:var(--warn);background:var(--warn-bg)}
+.pool-row .pnm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pool-row .pnm small{color:var(--muted)}
+.pool-row select{font-family:inherit;font-size:11px;padding:4px 2px;border:1px solid var(--line);border-radius:5px;width:100%;background:#fff;color:var(--text);cursor:pointer}
+.pool-row button{padding:4px 5px;font-size:11px}
+.pool-row button.del{color:var(--cancel);border-color:#f0c9c4}
+.pool-row button.del:hover{background:var(--cancel-bg)}
+.pool-row button.wk{color:#35629c;border-color:#c9d6e8}
+.pool-row button.wk:hover{background:#e8f0fc}
+.empty{color:var(--muted);font-size:12px;padding:10px 0;text-align:center;border:1px dashed var(--line);border-radius:7px}
+/* 人员名单 chips */
+.people-box{border:1px solid var(--line);border-radius:8px;padding:8px;background:#fafbfc}
+.chip{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:3px 6px 3px 9px;font-size:11px;margin:0 5px 5px 0}
+.chip .del{cursor:pointer;color:#b9c0c9;font-size:13px;line-height:1}
+.chip .del:hover{color:var(--cancel)}
+.people-add{display:flex;gap:6px;margin-top:4px}
+.people-add input{margin:0;flex:1;font-size:11px;padding:5px 8px}
+.people-add button{padding:5px 10px;font-size:11px}
+input{font-family:inherit;font-size:12px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text);outline:none}
+input:focus{border-color:var(--brand)}
+.log{max-height:190px;overflow:auto;font-size:12px}
+.log div{padding:5px 0;border-bottom:1px dashed var(--line);word-break:break-word}
+.log .t{color:var(--muted);font-variant-numeric:tabular-nums;margin-right:5px}
+.rules{font-size:11.5px;color:var(--muted);line-height:1.7}
+.rules b{color:var(--text)}
+details summary{cursor:pointer;font-size:12px;color:var(--muted);font-weight:600;outline:none}
+.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#2b2f36;color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;max-width:80vw}
+.toast.show{opacity:1}
+.toast.warn{background:var(--warn)}
+/* 权限与登录 */
+.autodel{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 10px;background:#fff;cursor:pointer;user-select:none}
+.autodel input{accent-color:var(--brand);cursor:pointer;margin:0}
+body.readonly .autodel{opacity:.5;pointer-events:none}
+.authbox{margin-left:auto;display:inline-flex;align-items:center;gap:8px}
+.auth-badge{font-size:11px;padding:3px 9px;border-radius:12px;font-weight:600}
+.auth-badge.guest{background:#eef0f3;color:#7b828c}
+.auth-badge.admin{background:#e6f4ea;color:#16856a}
+body.readonly .bar button,body.readonly .mbtn,body.readonly select,body.readonly .pool-row button,
+body.readonly textarea,body.readonly .wk,body.readonly .del,body.readonly .out,body.readonly .import-cta button{opacity:.5;pointer-events:none}
+body.readonly .bar button.exp-allow{opacity:1;pointer-events:auto}
+body.readonly #poolInput{pointer-events:none}
+.modal-mask{position:fixed;inset:0;background:rgba(20,24,30,.45);display:none;align-items:center;justify-content:center;z-index:120}
+.modal-mask.show{display:flex}
+.modal{background:#fff;border-radius:12px;width:340px;max-width:90vw;padding:24px;box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.modal h3{margin:0 0 6px;font-size:17px}
+.modal p{margin:0 0 16px;font-size:12px;color:var(--muted)}
+.modal label{display:block;font-size:12px;margin:10px 0 4px;color:var(--text)}
+.modal input{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line);border-radius:6px;font-size:14px}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.modal .acts button{padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-size:13px}
+.modal .acts .ok{background:var(--brand);color:#fff}
+.modal .acts .no{background:#eef0f3;color:var(--text)}
+.sync-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c9ced6;margin-left:6px}
+.sync-dot.live{background:#2fb37a;box-shadow:0 0 0 3px rgba(47,179,122,.15)}
+
+/* 排期表：简洁表格风，贴近原始表格 */
+.sheet{
+  background:#fff;
+  border:1px solid #d9dde3;
+  border-radius:4px;
+  box-shadow:none;
+  overflow:hidden;
+  font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;
+}
+.sheet .sheet-title{
+  background:#f5a15a;
+  border-bottom:1px solid #e09458;
+  color:#33251a;
+  text-align:center;
+  font-size:21px;
+  font-weight:700;
+  padding-block:14px;
+  letter-spacing:.5px;
+  text-shadow:none;
+}
+.sheet table.grid th,.sheet table.grid td{border-color:#d9dde3}
+.sheet table.grid th{
+  background:#fbe6d3;
+  color:#3b2b1c;
+  font-size:14px;
+  font-weight:700;
+  padding-block:11px;
+  border-top:0;
+  border-inline-color:#dfc8b2;
+  border-bottom-color:#d7bfa8;
+  letter-spacing:0;
+}
+.sheet table.grid tr>:last-child{border-right:0}
+.sheet table.grid th:first-child,.sheet table.grid td.date{border-left:0}
+.sheet tr.data td{height:48px;color:#29323c;background:#fff}
+.sheet tr.data td.name{padding:7px 12px;line-height:1.5;overflow-wrap:anywhere}
+.sheet .nm{font-weight:600;color:#202833}
+.sheet .nm.row-cancel{color:var(--cancel)}
+.sheet tr.data.alt td{background:#fff}
+.sheet tr.data td.date{background:#fff;color:#27313b;font-size:14px;font-weight:700}
+.sheet tr.data.wkend td{background:#fbfdff}
+.sheet tr.data.wkend.alt td{background:#fbfdff}
+.sheet tr.data.wkend td.date{background:#dcebff;color:#24557f;box-shadow:none}
+.sheet tr.data:has(.date) td{border-top-color:#d9dde3}
+.sheet tr.data:hover td:not(.date):not(.dup){background:#fffaf4}
+.sheet select.inline{color:#4b5563;font-size:14px;font-variant-numeric:tabular-nums}
+.sheet select.inline:hover{background:#f7f8fa}
+.sheet select.inline:focus{background:#fff;box-shadow:inset 0 0 0 2px #b9c6d6}
+.sheet td:nth-last-child(5) select.inline{font-weight:500;color:#374151}
+.sheet td:nth-last-child(4) select.inline{color:#6b7280;font-size:13px}
+.sheet td.dup select.inline{color:#bd3530;font-weight:600}
+.sheet .mbtn{color:#c0c6ce;vertical-align:middle;font-size:11px;opacity:.55}
+.sheet tr.data:hover .mbtn{opacity:1}
+.sheet .mbtn.out{font-size:11px;color:#c0c6ce}
+.sheet .mbtn.restore,.sheet .mbtn:hover{color:var(--brand)}
+.sheet .mbtn.x:hover{color:var(--cancel)}
+body.readonly .sheet select.inline{opacity:1}
+/* 状态只显示文字，不铺底色 */
+.sheet tr.data td:last-child{position:relative}
+.sheet tr.data td:last-child:has(select[class*="st-"])::before{display:none}
+.sheet td:last-child select.inline{position:relative;font-size:13px;font-weight:500}
+.sheet select.inline.st-已发{color:#16856a;font-weight:600}
+.sheet select.inline.st-延期未发{color:#b26a12}
+.sheet select.inline.st-不在私域发{color:#6b7280}
+.sheet select.inline.st-新增{color:#2f6fd0;font-weight:600}
+.sheet .sheet-foot{border-top:1px solid #d9dde3;background:#fff;color:#8a9099;padding:9px 12px;text-align:center;font-size:12px}
+@media(max-width:820px){
+  .sheet tr.data td.name{padding:6px}
+  .sheet tr.data td.date,.sheet tr.data td,.sheet select.inline{font-size:13px}
+  .sheet table.grid th{font-size:12px;padding:9px 2px}
+  .sheet .mbtn{padding-inline:4px;opacity:.8}
+}
+@media(max-width:580px){
+  .sheet .sheet-title{padding:12px 4px;font-size:clamp(13px,3.8vw,17px);letter-spacing:0}
+  .sheet .c-date{width:14%}.sheet .c-time{width:12%}.sheet .c-form{width:9%}
+  .sheet .c-name{width:34%}.sheet .c-who{width:14%}.sheet .c-state{width:17%}
+  .sheet table.grid th{font-size:11px;line-height:1.4;padding:7px 1px;text-wrap:balance}
+  .sheet tr.data td.date{font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+  .sheet tr.data td.name{padding:5px}
+  .sheet .name>span:first-child{display:flex;justify-content:flex-end;width:100%;margin-bottom:2px}
+  .sheet .mbtn{padding:3px 4px}
+  .sheet select.inline,.sheet td:nth-last-child(4) select.inline,.sheet td:last-child select.inline{font-size:clamp(10px,2.85vw,13px);padding-inline:0}
+  .sheet .sheet-foot{font-size:11px;padding:8px}
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>体德智训朋友圈宣发排期</h1>
+  <span class="tag week" id="weekTag">本周排期</span>
+  <label class="wkpick" title="日期按今天所在周自动更新，可手动改起始日">周起始 <input type="date" id="weekStartInput" onchange="setWeekStart(this.value)"></label>
+  <button onclick="backToThisWeek()" title="回到今天所在周">回到本周</button>
+  <span id="authBox" class="authbox"><span id="authBadge" class="auth-badge admin">本地版 · 仅存本机</span></span>
+</header>
+<div class="sub">粘贴填报 → 识别排期 → 微调导出；排不进的进「待排」。数据仅保存在当前浏览器，不跨设备同步；清除浏览器数据会丢失。</div>
+
+<div class="bar">
+  <button class="export exp-allow" onclick="exportImage()">导出本周排期图片</button>
+  <button class="exp-allow" onclick="exportText()">导出文本</button>
+  <button onclick="undo()" id="undoBtn" disabled>撤回</button>
+  <div class="more-wrap">
+    <button id="moreBtn" onclick="toggleMore()">更多操作 ▾</button>
+    <div class="more-menu" id="moreMenu">
+      <button onclick="fixTimeConflicts()" title="同一天里间隔不足 1 小时的条目，只把后一条顺延到最近可用时间档；不冲突的不动">一键修正时间冲突</button>
+      <button onclick="normalizeTimes()" title="按当天条数调整时间：工作日2条=9:00/13:00，3条=9:00/10:00/13:00，周末优先10:00；只改时间，日期和内容不动">按新规则重排时间</button>
+      <button onclick="reset()">重置</button>
+      <button class="danger" onclick="clearAll()" title="仅清空表格内的排期，下方待排内容与填报框保留">清空表格排期</button>
+      <label class="autodel" title="到分发时间点后，分发情况仍为空或「新增」且未被手动改过的条目，自动标为「已发」；仅本机页面打开时执行"><input type="checkbox" id="autoDeliverChk" checked onchange="toggleAutoDeliver()"> 到点自动标「已发」</label>
+    </div>
+  </div>
+</div>
+
+<div class="sheet">
+  <div class="sheet-title" id="sheetTitle">本周朋友圈宣发排期</div>
+  <table class="grid">
+    <colgroup><col class="c-date"><col class="c-time"><col class="c-form"><col class="c-name"><col class="c-who"><col class="c-state"></colgroup>
+    <thead><tr><th>日期</th><th>分发时间</th><th>形式</th><th>具体内容</th><th>分发负责人</th><th>分发情况</th></tr></thead>
+    <tbody id="sched"></tbody>
+  </table>
+  <div class="sheet-foot" id="sheetFoot"></div>
+</div>
+
+<div class="lower">
+  <div class="panel">
+    <div class="import-cta">
+      <span class="ict-title">📥 识别导入 · 品牌 + 流量</span>
+      <span class="ict-desc">填好两框，点这里生成初版</span>
+      <button class="primary" onclick="autoSchedule()">识别并排期</button>
+    </div>
+    <div class="ph"><h2>① 品牌部填报</h2><span class="n">周几：内容（负责人）、内容（负责人）</span></div>
+    <div class="pb" style="padding-bottom:6px">
+      <textarea id="brandInput" rows="4" spellcheck="false"></textarea>
+      <div class="act-row" style="margin-top:8px">
+        <button class="primary" onclick="$('brandImage').click()" title="上传排期截图，自动识别并填入下方文本框">📷 识别图片填入</button>
+        <input type="file" id="brandImage" accept="image/*" style="display:none" onchange="ocrBrandImage(this.files[0])">
+        <span class="hint" style="margin:0" id="ocrHint">上传截图自动识别（马赛克行跳过）</span>
+      </div>
+    </div>
+    <div class="ph" style="border-top:1px solid var(--line)"><h2>② 流量部填报</h2><span class="n">账号单独一行，下面写 周几：内容【干货/广告视频】</span></div>
+    <div class="pb">
+      <textarea id="flowInput" rows="8" spellcheck="false"></textarea>
+    </div>
+    <div class="ph" style="border-top:1px solid var(--line)"><h2>待排（未排进初版）</h2><span class="n" id="stat"></span></div>
+    <div class="pb">
+      <textarea id="poolInput" rows="2" spellcheck="false" placeholder="自己填写待排视频，如：&#10;官号&#10;周一：练二头【干货视频】"></textarea>
+      <div class="act-row">
+        <button onclick="addPoolManual()">识别并加入待排</button>
+      </div>
+      <div id="poolList"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><h2>人员 / 账号名单</h2><span class="n">点 × 删除，可自行补充</span></div>
+    <div class="pb" style="padding-top:10px">
+      <div class="people-box">
+        <div id="peopleChips"></div>
+        <div class="people-add"><input id="newPerson" placeholder="输入人员或账号" onkeydown="if(event.key==='Enter')addPerson()"><button onclick="addPerson()">添加</button></div>
+      </div>
+    </div>
+    <div class="ph" style="border-top:1px solid var(--line)"><h2>变动日志</h2><span class="n" id="logN">0 条</span></div>
+    <div class="pb">
+      <div class="log" id="log"></div>
+      <div class="sect" style="margin-top:14px">
+        <details><summary>排期规则（点开查看）</summary>
+          <div class="rules" style="margin-top:8px">
+            <b>1</b> 部门填的日期＝发布时间，系统据此排初版<br>
+            <b>2</b> 品牌优先排当天；每天最多 <b>3</b> 条<br>
+            <b>3</b> 干货视频每天 <b>1</b> 条，撞车往后顺延<br>
+            <b>4</b> 广告可与干货同天，共占名额<br>
+            <b>5</b> 品牌满 3 条 → 当天不排视频<br>
+            <b>6</b> 周末视频限 <b>1</b> 条，品牌不限<br>
+            <b>7</b> 相邻两条间隔 <b>≥1 小时</b>；时间半小时一档可选<br>
+            <b>8</b> 排不进的转「待排」，可手动排入<br>
+            <b>9</b> 取消只在原位标记，其余不动；点「恢复」或「撤回」还原<br>
+            <b>10</b> 到分发时间点后，分发情况仍为空或「新增」且未手动改过的条目，自动标「已发」（管理员在线时执行并同步）；手动改过分发的不再覆盖，可在「更多操作」中关闭
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const DAYS=['周一','周二','周三','周四','周五','周六','周日'];
+const DAYIDX={'一':0,'二':1,'三':2,'四':3,'五':4,'六':5,'日':6,'天':6,'1':0,'2':1,'3':2,'4':3,'5':4,'6':5,'7':6};
+/* 日期行统一识别：周1 / 星期一 / 礼拜五 / 周一11点 / 周二14:00 均可（日期后允许直接跟时间点） */
+const DAYRE=/^(?:周|星期|礼拜)\s*([一二三四五六日天1-7])\s*(?:[:：]\s*|\s+|(?=\d))(.+)$/;
+const SLOTS=[];for(let h=9;h<=20;h++){SLOTS.push(h+':00');SLOTS.push(h+':30')}
+const SLOT_MIN=t=>{const s=String(t==null?'':t).replace(/[：]/g,':').replace(/\s+/g,'');const p=s.split(':');const h=+p[0];if(isNaN(h))return 9*60;return h*60+(+p[1]||0)};
+/* 日期自动跟随当前周：以今天所在周的周一为基准 */
+const MONDAY=(()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d})();
+let WEEKBASE=new Date(MONDAY);
+const pad2=n=>(n<10?'0':'')+n;
+function weekKey(base){return base.getFullYear()+'-'+pad2(base.getMonth()+1)+'-'+pad2(base.getDate())}
+function weekLabel(){
+  const b=WEEKBASE,e=new Date(b);e.setDate(e.getDate()+6);
+  // 归属月份按周四判定：跨月周中周四落在哪个月，整周就算哪个月（避免 11.30-12.6 被算成 11 月）
+  const thu=new Date(b);thu.setDate(thu.getDate()+3);
+  return (thu.getMonth()+1)+'月第'+Math.ceil(thu.getDate()/7)+'周（'+(b.getMonth()+1)+'.'+b.getDate()+'-'+(e.getMonth()+1)+'.'+e.getDate()+'）';
+}
+function fullDay(d){const x=new Date(WEEKBASE);x.setDate(x.getDate()+d);return DAYS[d]+'（'+(x.getMonth()+1)+'月'+x.getDate()+'日）'}
+function dayLabel(d){const x=new Date(WEEKBASE);x.setDate(x.getDate()+d);return DAYS[d]+'（'+(x.getMonth()+1)+'.'+x.getDate()+'）'}
+const DELIVER=['','新增','已发','延期未发','不在私域发'];
+const FORMOF={video:'视频',poster:'海报',article:'推文',image:'图片'};
+const FORMS=['海报','图片','视频','推文','直播','链接']; // 形式下拉可选项
+const EXAMPLE_BRAND='周三：示例品牌内容A（负责人A）\n周四：示例品牌内容B（负责人B）';
+const EXAMPLE_FLOW='官号\n周二：示例干货视频\n周四：示例广告视频';
+const RESTORE_MANUAL=[]; // 脱敏版：一次性恢复数据已移除
+let S={items:[],pool:[],log:[],week:4};
+let ARCHIVES={}; // 按周存档：weekKey(周一日期) → {items,pool,log}，切走自动存、切回自动读
+const HISTORY_ARCHIVES={}; // 脱敏版：历史业务数据已移除
+let PEOPLE=[]; // 脱敏版：人员名单由使用者自行维护
+/* 姓氏自动补全：只写「曹」「陈」「佃」等单字姓氏时，自动匹配人员名单里的全名 */
+const BASE_NAMES=[]; // 脱敏版：姓氏补全基础名单由使用者自行维护
+function expandName(s){
+  s=String(s||'').trim();if(!s||s.length>1)return s;
+  const pool=new Set(BASE_NAMES);PEOPLE.forEach(p=>{if(p&&p.length>1)pool.add(p)});
+  const cands=[...pool].filter(p=>p.charAt(0)===s);
+  return cands.length===1?cands[0]:s;
+}
+function normalizeNames(){
+  const before=JSON.stringify(PEOPLE);
+  PEOPLE=PEOPLE.map(expandName).filter((p,i,a)=>p&&a.indexOf(p)===i);
+  S.items.forEach(i=>{if(i.owner)i.owner=expandName(i.owner)});
+  S.pool.forEach(i=>{if(i.owner)i.owner=expandName(i.owner)});
+  return before!==JSON.stringify(PEOPLE);
+}
+/* 历史存档：把金山文档过往排期作为内置底稿；用户自己存过的周优先 */
+function mergeHistory(){
+  let added=0;
+  for(const k of Object.keys(HISTORY_ARCHIVES)){
+    if(!ARCHIVES[k]){ARCHIVES[k]=JSON.parse(JSON.stringify(HISTORY_ARCHIVES[k]));added++}
+  }
+  /* 过往数据默认已发：历史周里正常项分发情况留空的，补「已发」；已填状态与取消项不动 */
+  for(const k of Object.keys(ARCHIVES)){
+    const a=ARCHIVES[k];if(!a||!Array.isArray(a.items))continue;
+    for(const it of a.items){
+      if(it.status==='s' && !it.deliver){it.deliver='已发';it.deliverMarked=true}
+    }
+  }
+  return added;
+}
+let undoStack=[],seq=0,poolWarn=new Set();
+const $=id=>document.getElementById(id);
+
+/* ===== 本地版：排期数据只保存在当前浏览器（localStorage），不连接云端、无管理员登录、不跨设备同步 ===== */
+const CS={admin:true,applying:false};
+const uid=()=>'i'+(++seq);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* 时间归一化与数据自愈：老数据 / 手输时间可能带全角冒号、空格或不在半小时档内，
+   会导致下拉框选不中（显示成 9:00）并且排序算不出数值；缺 id 会让该行点击编辑全部失效。 */
+function nearestSlot(t){
+  const raw=String(t==null?'':t).replace(/[：]/g,':').replace(/\s+/g,'');
+  if(SLOTS.indexOf(raw)>=0)return raw;
+  const m=SLOT_MIN(raw);if(isNaN(m))return SLOTS[0];
+  let best=SLOTS[0],bd=Infinity;
+  for(const s of SLOTS){const d=Math.abs(SLOT_MIN(s)-m);if(d<bd){bd=d;best=s}}
+  return best;
+}
+function fixStateIntegrity(){
+  let changed=0;
+  const fixArr=arr=>{
+    if(!Array.isArray(arr))return;
+    for(const it of arr){
+      if(!it||typeof it!=='object')continue;
+      if(!it.id){it.id=uid();changed++}
+      if(it.day!=null&&typeof it.day!=='number'&&!isNaN(+it.day)){it.day=+it.day;changed++}
+      if(it.time!=null&&SLOTS.indexOf(it.time)<0){const n=nearestSlot(it.time);if(n!==it.time){it.time=n;changed++}}
+      if(it.targetDay!=null&&typeof it.targetDay!=='number'&&!isNaN(+it.targetDay)){it.targetDay=+it.targetDay;changed++}
+      if(it.targetTime!=null&&SLOTS.indexOf(it.targetTime)<0){const n=nearestSlot(it.targetTime);if(n!==it.targetTime){it.targetTime=n;changed++}}
+    }
+  };
+  fixArr(S.items);fixArr(S.pool);
+  let maxN=0;
+  S.items.concat(S.pool).forEach(i=>{const m=/^i(\d+)$/.exec(String(i&&i.id||''));if(m)maxN=Math.max(maxN,+m[1])});
+  if(seq<maxN){seq=maxN;changed++}
+  return changed;
+}
+const dayOpts=(sel)=>DAYS.map((d,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+d+'</option>').join('');
+const slotOpts=(sel)=>SLOTS.map(s=>'<option'+(s===sel?' selected':'')+'>'+s+'</option>').join('');
+const peopleOpts=(sel)=>{let a=PEOPLE.slice();if(sel&&a.indexOf(sel)<0)a.unshift(sel);
+  return '<option value=""'+(sel?'':' selected')+'>未填写</option>'+a.map(p=>'<option value="'+esc(p)+'"'+(p===sel?' selected':'')+'>'+esc(p)+'</option>').join('')};
+const formOpts=(sel)=>{const a=FORMS.slice();if(sel&&a.indexOf(sel)<0)a.unshift(sel);
+  return a.map(f=>'<option value="'+esc(f)+'"'+(f===sel?' selected':'')+'>'+esc(f)+'</option>').join('')};
+
+function mk(name,cat,kind,form,day,owner,deliver){return{id:uid(),name,cat,kind,form,day,owner:owner||'',deliver:deliver||'',status:'s'}}
+function data4(){ return {items:[],pool:[],week:4} }
+function data3(){ return {items:[],pool:[],week:3} }
+
+/* ===== 文本解析 ===== */
+/* 从内容开头剥出时间点：周一11点／周二14:00／周三20:00 → {time,rest}；无时间则 time=null */
+function takeTime(s){
+  s=String(s||'').trim();
+  let m=s.match(/^(\d{1,2})\s*[:：]\s*(\d{2})\s*(.*)$/);
+  if(m)return{time:pad2(+m[1])+':'+m[2],rest:m[3].trim()};
+  m=s.match(/^(\d{1,2})\s*点(半|\d{1,2}分?)?\s*(.*)$/);
+  if(m){let mi='00';if(m[2]==='半')mi='30';else if(m[2])mi=pad2(parseInt(m[2],10));return{time:pad2(+m[1])+':'+mi,rest:m[3].trim()}}
+  return{time:null,rest:s};
+}
+function guessForm(s){
+  if(/链接/.test(s))return '链接';
+  if(/直播/.test(s))return '直播';
+  if(/推文|文章|次条/.test(s))return '推文';
+  if(/图片|九宫格|数据更新|照片/.test(s))return '图片';
+  if(/视频/.test(s))return '视频';
+  if(/海报/.test(s))return '海报';
+  return '海报';
+}
+function parseBrand(txt){
+  const out=[];
+  String(txt||'').split(/\n+/).forEach(line=>{
+    line=line.trim();if(!line)return;
+    const m=line.match(DAYRE);if(!m)return;
+    const d=DAYIDX[m[1]],tt=takeTime(m[2]);
+    tt.rest.split(/[、,，;；]/).forEach(seg=>{
+      seg=seg.trim();if(!seg)return;
+      let owner='';
+      const om=seg.match(/[（(]([^）)]+)[）)]\s*$/);
+      if(om){owner=expandName(om[1].trim());seg=seg.replace(/[（(][^）)]+[）)]\s*$/,'').trim()}
+      out.push({name:seg,cat:'b',kind:'none',form:guessForm(seg),day:d,owner:owner||'',time:tt.time});
+    });
+  });
+  return out;
+}
+/* 把「练下胸【干货视频】」按账号改写为「练下胸【官号干货视频】」；已带账号则不重复加 */
+function withAccount(seg,account){
+  return seg.replace(/【([^】]*)】/g,(_,inner)=>{
+    if(/号/.test(inner))return '【'+inner+'】'; // 已带账号，原样保留
+    return '【'+account+inner+'】';
+  });
+}
+function parseFlow(txt){
+  const out=[];let account='官号';
+  String(txt||'').split(/\n+/).forEach(line=>{
+    line=line.trim();if(!line)return;
+    if(/^[\u4e00-\u9fa5A-Za-z0-9]+号$/.test(line)){account=line;return}
+    const m=line.match(DAYRE);if(!m)return;
+    const d=DAYIDX[m[1]],tt=takeTime(m[2]);let seg=tt.rest.trim();
+    let kind=seg.indexOf('广告')>=0?'ad':'edu';
+    const am=seg.match(/【([^】]*)】/);
+    if(am){
+      const inner=am[1];
+      const inAcct=inner.match(/([\u4e00-\u9fa5A-Za-z0-9]+号)/);
+      if(inAcct){account=inAcct[1]}
+      else seg=withAccount(seg,account); // 自动补账号，不用手调
+    }else if(/干货|广告/.test(seg)){
+      seg=seg.replace(/(干货|广告)(视频)?/,'【'+account+'$1$2】');
+    }
+    let owner=''; // 未写负责人则留空，由用户自己填，不默认任何人
+    const om=seg.match(/[（(]([^）)]+)[）)]\s*$/);
+    if(om){owner=expandName(om[1].trim())}
+    out.push({name:seg,cat:'v',kind,form:'视频',day:d,owner,account,time:tt.time});
+  });
+  return out;
+}
+
+/* ===== 排期引擎 ===== */
+function act(d){return S.items.filter(i=>i.day===d&&i.status==='s')}
+function dayCount(d){return act(d).length}
+function eduCount(d){return act(d).filter(i=>i.cat==='v'&&i.kind==='edu').length}
+function vidCount(d){return act(d).filter(i=>i.cat==='v').length}
+/* 时间偏好：工作日 1条→9:00，2条→9:00+13:00，3条→9:00+10:00+13:00；周末优先10:00 */
+const LATE_SLOTS=['11:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','20:30'];
+function prefSlots(d,n){
+  if(d>=5)return ['10:00','13:00','9:00'].concat(LATE_SLOTS).slice(0,Math.max(n,1));
+  if(n<=1)return ['9:00'].concat(LATE_SLOTS);
+  if(n===2)return ['9:00','13:00'].concat(LATE_SLOTS);
+  return ['9:00','10:00','13:00'].concat(LATE_SLOTS);
+}
+function pickTime(d,n){
+  const used=act(d).map(i=>SLOT_MIN(i.time));
+  const pref=prefSlots(d,n==null?dayCount(d)+1:n);
+  for(const s of pref){const m=SLOT_MIN(s);if(used.every(u=>Math.abs(u-m)>=60))return s}
+  return null;
+}
+function canPlace(d,cat,kind,time){
+  if(dayCount(d)>=3)return false;
+  if(cat==='v'){
+    if(kind==='edu'&&eduCount(d)>=1)return false;
+    if(d>=5&&vidCount(d)>=1)return false;
+  }
+  if(time&&SLOTS.indexOf(time)>=0){
+    const m=SLOT_MIN(time);
+    if(act(d).every(i=>Math.abs(SLOT_MIN(i.time)-m)>=60))return true; // 指定时间可用
+  }
+  return pickTime(d,dayCount(d)+1)!==null;
+}
+function placeOne(p){
+  for(let d=p.day;d<7;d++){
+    if(canPlace(d,p.cat,p.kind,p.time)){
+      let t=p.time;
+      if(!t||SLOTS.indexOf(t)<0||act(d).some(i=>Math.abs(SLOT_MIN(i.time)-SLOT_MIN(t))<60))t=pickTime(d,dayCount(d)+1);
+      const it={...p,id:uid(),day:d,time:t,status:'s'};
+      S.items.push(it);return it;
+    }
+  }
+  return null;
+}
+function doSchedule(record){
+  const brand=parseBrand($('brandInput').value);
+  const flow=parseFlow($('flowInput').value);
+  const all=brand.concat(flow);
+  if(!all.length){toast('两个填报框里没有识别到内容，请检查格式（如「周一11点：内容」或「周一：内容」），原有排期未改动',true);return}
+  if(record)snapshot();
+  // 增量：保留表格已排内容与待排内容，只加入填报里的新内容（按名称去重）
+  const exist=new Set(S.items.map(i=>i.name).concat(S.pool.map(p=>p.name)));
+  let ok=0,newPool=0,skip=0;
+  all.forEach(p=>{
+    if(exist.has(p.name)){skip++;return}
+    exist.add(p.name);
+    if(p.owner&&PEOPLE.indexOf(p.owner)<0)PEOPLE.push(expandName(p.owner));
+    const it=placeOne(p);
+    if(it){ok++;addLog('识别并排入「'+p.name+'」→ '+DAYS[it.day]+' '+(it.time||''))}
+    else{S.pool.push({...p,status:'p'});newPool++}
+  });
+  addLog('识别并排期：填报'+all.length+'条 → 新排'+ok+'条，新增待排'+newPool+'条，重复跳过'+skip+'条（原有排期保留）');
+  renderPeople();render();
+  if(record)toast('识别完成：新排'+ok+'条，待排'+newPool+'条，跳过重复'+skip+'条；原有排期已保留');
+}
+function autoSchedule(){doSchedule(true)}
+/* 按新时间规则重排：只改有效项的时间，日期/内容/人员不动；取消项原位不动但避开其档位 */
+function normalizeTimes(silent){
+  snapshot();let changed=0;
+  for(let d=0;d<7;d++){
+    const active=act(d).slice().sort((a,b)=>SLOT_MIN(a.time)-SLOT_MIN(b.time));
+    const busy=act(d).filter(x=>x.status==='c').map(x=>SLOT_MIN(x.time));
+    const pref=prefSlots(d,active.length),assigned=[];
+    for(const it of active){
+      let target=null;
+      for(const s of pref.concat(SLOTS)){
+        const m=SLOT_MIN(s);
+        if(assigned.concat(busy).every(u=>Math.abs(u-m)>=60)){target=s;break}
+      }
+      if(target){assigned.push(SLOT_MIN(target));if(it.time!==target){it.time=target;changed++}}
+    }
+  }
+  if(!changed){undoStack.pop();$('undoBtn').disabled=!undoStack.length;if(!silent)toast('当前排期已符合时间偏好规则');return}
+  addLog('按新时间规则重排：工作日2条=9:00/13:00、3条=9:00/10:00/13:00，周末优先10:00；共调整'+changed+'条时间');
+  render();if(!silent)toast('已按新规则调整 '+changed+' 条时间（可撤回）');
+}
+/* 增量导入：保留已排内容，只把新内容加入；本周排满的视频直接进待排 */
+function importMore(){
+  const brand=parseBrand($('brandInput').value),flow=parseFlow($('flowInput').value);
+  const all=brand.concat(flow);
+  if(!all.length){toast('两个填报框里没有可识别的内容',true);return}
+  snapshot();
+  const exist=new Set(S.items.map(i=>i.name).concat(S.pool.map(p=>p.name)));
+  let add=0,placed=0,pooled=0;
+  all.forEach(p=>{
+    if(exist.has(p.name))return; // 已存在（已排或待排）不重复导入
+    exist.add(p.name);add++;
+    if(p.owner&&PEOPLE.indexOf(p.owner)<0)PEOPLE.push(expandName(p.owner));
+    const it=placeOne(p);
+    if(it){placed++;addLog('追加排入「'+p.name+'」→ '+DAYS[it.day]+' '+it.time)}
+    else{S.pool.push({...p,status:'p',targetDay:p.day});pooled++;addLog('追加「'+p.name+'」：本周已排满，优先列入待排')}
+  });
+  if(!add){undoStack.pop();$('undoBtn').disabled=!undoStack.length;toast('没有新内容（都已排或已在待排）',true);return}
+  addLog('增量导入'+all.length+'条：新增'+add+'条（排入'+placed+'条，待排'+pooled+'条），跳过重复'+(all.length-add)+'条');
+  renderPeople();render();toast('增量导入：排入'+placed+'条，待排'+pooled+'条');
+}
+function fillExample(){$('brandInput').value=EXAMPLE_BRAND;$('flowInput').value=EXAMPLE_FLOW;toast('已填入示例，点「识别并排期」生成初版')}
+
+/* ===== 品牌截图识别（浏览器端 OCR） ===== */
+function mergeZh(s){let p=s;for(let k=0;k<3;k++)p=p.replace(/([\u4e00-\u9fa5])\s+(?=[\u4e00-\u9fa5])/g,'$1');return p}
+function parseOcrBrand(text,base){
+  const MONDAY=base||WEEKBASE,out=[];const DN2=['周一','周二','周三','周四','周五','周六','周日'];
+  String(text||'').split(/\n+/).forEach(raw=>{
+    let line=mergeZh(raw.trim());if(!line)return;
+    const dm=line.match(/(\d{4})\s*\/\s*(\d{1,2})\s*\/\s*(\d{1,2})/);if(!dm)return;
+    const dt=new Date(+dm[1],+dm[2]-1,+dm[3]),off=Math.round((dt-MONDAY)/86400000);
+    const day=((off%7)+7)%7,di=line.indexOf(dm[0]);
+    let before=line.slice(0,di),after=line.slice(di+dm[0].length);
+    let time=null;const tm=before.match(/(\d{1,2})\s*[:：]\s*(\d{2})/);
+    if(tm){time=(+tm[1])+':'+tm[2];before=before.replace(tm[0],' ')}
+    before=before.replace(/^\s*\d{1,2}\s*/,'');
+    let content=before.replace(/[\[\]|_|®°•·—\-。，,、.]/g,' ').replace(/\b[A-Za-z]{1,}\b/g,' ').replace(/\s+/g,' ').trim();
+    content=content.replace(/回坦看|坦看|回看/g,'').replace(/\s+/g,' ').trim();
+    const zh=(content.match(/[\u4e00-\u9fa5]/g)||[]).length;
+    if(zh===0)return;if(!time&&zh<=2)return; // 马赛克/乱码行跳过
+    let owner='';after=mergeZh(after);
+    for(const p of PEOPLE){if(after.indexOf(p)>=0||after.indexOf(p.charAt(0))>=0){owner=p;break}}
+    if(!owner){const nm=after.match(/([\u4e00-\u9fa5]{2,4})\s*$/);if(nm)owner=nm[1]}
+    owner=owner.replace(/[国]|回|坦|看/g,'').trim();if(owner.length<2||owner.length>4)owner='';
+    const t=time?(+time.split(':')[0])+'点'+(time.split(':')[1]!=='00'?time.split(':')[1]:''):'';
+    out.push(DN2[day]+t+' '+content+(owner?'（'+owner+'）':''));
+  });
+  return out;
+}
+let ocrWorker=null;
+async function ocrBrandImage(file){
+  if(!file)return;
+  if(typeof Tesseract==='undefined'){toast('识别组件未加载，请检查网络后刷新页面',true);return}
+  const hint=$('ocrHint');const old=hint.textContent;
+  hint.textContent='正在识别图片，首次需下载中文识别包（约10-20MB），请稍候…';
+  try{
+    if(!ocrWorker)ocrWorker=await Tesseract.createWorker('chi_sim+eng');
+    const r=await ocrWorker.recognize(file);
+    const lines=parseOcrBrand(r.data.text,WEEKBASE);
+    if(!lines.length){toast('没识别到有效排期行，请确认截图清晰（马赛克内容会被跳过）',true);hint.textContent=old;return}
+    const cur=$('brandInput').value.trim();
+    $('brandInput').value=(cur?cur+'\n':'')+lines.join('\n');
+    saveState();
+    addLog('识别品牌截图：填入 '+lines.length+' 条（马赛克/乱码行已跳过），请核对后点「识别并排期」');
+    hint.textContent='已识别 '+lines.length+' 条填入上方，请核对后点「识别并排期」';
+    toast('已识别 '+lines.length+' 条填入品牌填报框，请核对');
+  }catch(e){
+    hint.textContent=old;toast('识别失败：'+(e.message||'未知错误'),true);
+  }
+}
+
+function snapshot(){undoStack.push(JSON.parse(JSON.stringify({items:S.items,pool:S.pool,log:S.log})));$('undoBtn').disabled=false}
+function addLog(m){S.log.unshift({n:S.log.length+1,t:new Date().toLocaleTimeString('zh-CN',{hour12:false}),m})}
+function toast(m,warn){const t=$('toast');t.textContent=m;t.className='toast show'+(warn?' warn':'');clearTimeout(t._tm);t._tm=setTimeout(()=>t.className='toast',2600)}
+function loadWeek(n){
+  const d=n===4?data4():data3();S={...d,log:[],week:n};undoStack=[];poolWarn=new Set();
+  $('undoBtn').disabled=true;refreshWeekChrome();
+  addLog('载入'+weekLabel()+'真实数据：已排 '+S.items.length+' 条，待排 '+S.pool.length+' 条');render();
+}
+/* ===== 按周独立存档：切走自动存当前周，切入自动读目标周 ===== */
+function archiveCurrentWeek(){
+  ARCHIVES[weekKey(WEEKBASE)]={items:JSON.parse(JSON.stringify(S.items)),pool:JSON.parse(JSON.stringify(S.pool)),log:JSON.parse(JSON.stringify(S.log))};
+}
+function switchWeekTo(newBase,msg){
+  if(newBase.getTime()===WEEKBASE.getTime()){$('weekStartInput').value=formatDateInput(WEEKBASE);return}
+  archiveCurrentWeek();                       // 先存当前周
+  WEEKBASE=new Date(newBase);
+  const k=weekKey(WEEKBASE),a=ARCHIVES[k];
+  if(a){S.items=JSON.parse(JSON.stringify(a.items));S.pool=JSON.parse(JSON.stringify(a.pool));S.log=JSON.parse(JSON.stringify(a.log))}
+  else{
+    // 仅「下周」把待排带过去作为初版；下下周及更远、过去周均无存档→空白
+    const isNextWeek=WEEKBASE.getTime()===MONDAY.getTime()+7*86400000;
+    const carry=isNextWeek?S.pool.filter(p=>p.status==='p').map(p=>({...p,status:'s',day:(p.targetDay!=null?p.targetDay:p.day),time:p.targetTime||p.time||'9:00'})):[];
+    S.items=carry;S.pool=[];S.log=[];
+  }
+  undoStack=[];$('undoBtn').disabled=true;poolWarn=new Set();
+  refreshWeekChrome();setWeekInput();
+  addLog(msg+' → '+weekLabel()+'：已排 '+S.items.filter(i=>i.status==='s').length+' 条，待排 '+S.pool.length+' 条');
+  render();saveState();autoMarkDelivered();toast(msg+'：'+weekLabel());
+}
+function setWeekStart(val){
+  if(!val)return;const dt=new Date(val+'T00:00:00');if(isNaN(dt))return;
+  dt.setHours(0,0,0,0);dt.setDate(dt.getDate()-((dt.getDay()+6)%7));
+  switchWeekTo(dt,'切换到 '+weekKey(dt)+' 所在周');
+}
+function backToThisWeek(){switchWeekTo(new Date(MONDAY),'已回到本周')}
+function formatDateInput(d){return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
+function refreshWeekChrome(){$('weekTag').textContent=weekLabel();$('sheetTitle').textContent=weekLabel()+'朋友圈宣发排期'}
+function clearAll(){
+  snapshot();const n=S.items.length;S.items=[]; // 只清表格排期；待排内容与两个填报框保留
+  addLog('清空表格排期：移除 '+n+' 条已排内容，待排内容与填报框保留');render();toast('已清空表格排期，待排内容保留（可撤回）');
+}
+
+/* ===== 交互 ===== */
+function cancelItem(id){
+  snapshot();const it=S.items.find(i=>i.id===id);if(!it)return;
+  it.status='c';addLog('取消「'+it.name+'」（'+DAYS[it.day]+' '+(it.time||'')+'）→ 原位标记，其余排期不变');render();toast('已取消（可点「恢复」或顶部「撤回」）');
+}
+function restoreItem(id){
+  snapshot();const it=S.items.find(i=>i.id===id);if(!it)return;
+  it.status='s';addLog('恢复「'+it.name+'」→ 回到'+DAYS[it.day]+' '+(it.time||''));render();toast('已恢复');
+}
+/* 排出：把已排内容从表格移回下方待排区，原日期/时间作为待排预设，可撤回 */
+function ejectItem(id){
+  snapshot();const i=S.items.findIndex(x=>x.id===id);if(i<0)return;
+  const it=S.items[i];
+  S.items.splice(i,1);
+  S.pool.push({...it,status:'p',targetDay:it.day,targetTime:it.time||'9:00'});
+  addLog('排出「'+it.name+'」：从'+DAYS[it.day]+' '+(it.time||'')+'移回待排区（可撤回或重新排入）');
+  render();toast('已排出到待排区（可撤回）');
+}
+function setTime(id,val){
+  const it=S.items.find(i=>i.id===id);if(!it)return;
+  snapshot();it.time=val;addLog('调整「'+it.name+'」分发时间 → '+val);render();
+}
+function setOwner(id,val){
+  const it=S.items.find(i=>i.id===id);if(!it)return;
+  snapshot();const old=it.owner||'未填写';it.owner=val;
+  if(val&&PEOPLE.indexOf(val)<0){PEOPLE.push(expandName(val));renderPeople()}
+  addLog('修改「'+it.name+'」分发负责人：'+old+' → '+(val||'未填写'));
+  render(); // render 内部会 saveState，确保修改立即持久化，刷新不丢失
+}
+function setDeliver(id,val){const it=S.items.find(i=>i.id===id);if(it){it.deliver=val;it.deliverMarked=true;render();toast('分发情况已设为「'+(val||'未填写')+'」，不再被自动标记覆盖')}}
+/* 直接编辑「具体内容」文字：失焦/回车时保存，可撤回，数据存在本机 */
+function setName(id,el){
+  if(!CS.admin){render();return}
+  const it=S.items.find(i=>i.id===id);if(!it)return;
+  const val=(el.textContent||'').replace(/\s+/g,' ').trim();
+  if(val===it.name){el.textContent=it.name;return}
+  if(!val){el.textContent=it.name;toast('内容不能为空',true);return}
+  snapshot();const old=it.name;it.name=val;
+  addLog('修改内容「'+old+'」→「'+val+'」');
+  render();toast('内容已修改');
+}
+
+/* ===== 到点自动标记「已发」 =====
+   条件：已排(status==='s')、分发时间已过、分发情况仍为空或「新增」且未被手动判断过。
+   只在本机页面打开时执行，改动保存在当前浏览器。
+   用户手动改过分发情况（含改为空）的条目标记 deliverMarked，之后不再自动改。 */
+function itemDueMs(it){
+  const d=new Date(WEEKBASE);d.setDate(d.getDate()+(it.day||0));
+  const m=SLOT_MIN(it.time);d.setHours(Math.floor(m/60),m%60,0,0);
+  return d.getTime();
+}
+function autoMarkDelivered(){
+  if(!CS.admin||S.autoDeliver===false)return 0;
+  const now=Date.now();let n=0;const names=[];
+  S.items.forEach(it=>{
+    if(it.status!=='s'||it.deliverMarked)return;
+    if(it.deliver&&it.deliver!=='新增')return;   // 已手动判断过（已发/延期/不在私域发）不动
+    if(now<itemDueMs(it))return;                  // 还没到分发时间点
+    it.deliver='已发';n++;names.push(it.name);
+  });
+  if(n){
+    addLog('到点自动标记「已发」'+n+'条（时间已过且分发情况未手动修改）：'+names.join('、'));
+    render();toast('已到分发时间，'+n+'条自动标记为「已发」');
+  }
+  return n;
+}
+function toggleAutoDeliver(){
+  S.autoDeliver=S.autoDeliver===false;
+  addLog('到点自动标记「已发」已'+(S.autoDeliver?'开启':'关闭'));
+  render();toast(S.autoDeliver?'已开启：到点未修改的条目自动标「已发」':'已关闭到点自动标记');
+  if(S.autoDeliver)autoMarkDelivered();
+}
+function setForm(id,val){
+  const it=S.items.find(i=>i.id===id);if(!it)return;
+  snapshot();const old=it.form||'视频';it.form=val;
+  addLog('修改「'+it.name+'」形式：'+old+' → '+val);
+  render(); // 持久化，刷新不丢失
+}
+function moveItem(id,dir){
+  const it=S.items.find(i=>i.id===id);if(!it||it.status!=='s')return;
+  // 按整周时间轴找相邻条目
+  const all=S.items.filter(i=>i.status==='s').sort((a,b)=>a.day-b.day||SLOT_MIN(a.time)-SLOT_MIN(b.time));
+  const i=all.findIndex(x=>x.id===id),od=it.day,ot=it.time;
+  if(i<0)return;
+  const j=i+dir;
+  if(j<0||j>=all.length){
+    // 已是整周最前/最后一条 → 跨到相邻的一天（即使那一天还没有内容），时间保持、仅本条变动
+    const nd=od+dir;
+    if(nd<0||nd>6){toast(dir>0?'已在周日，无法再往下':'已在周一，无法再往上',true);return}
+    snapshot();it.day=nd;
+    addLog('调整「'+it.name+'」：'+DAYS[od]+' '+ot+' → '+DAYS[nd]+' '+ot+'（跨到相邻一天，仅本条移动，其他内容不变）');
+    render();
+    if(findConflicts().has(it.id))toast('已移到'+DAYS[nd]+'，但与相邻内容间隔不足1小时（已标红），可点时间下拉再改',true);
+    else toast('已移到'+DAYS[nd]+'，可再点时间下拉调整');
+    return;
+  }
+  const other=all[j];
+  snapshot();
+  if(it.day===other.day&&it.time===other.time){
+    // 同天同时间：交换存储顺序，渲染按稳定排序 → 显示位置真正改变，时间保持不变（冲突仍标红，之后可再改）
+    const ai=S.items.indexOf(it),bi=S.items.indexOf(other);
+    S.items[ai]=other;S.items[bi]=it;
+    addLog('调整「'+it.name+'」顺序：与「'+other.name+'」同时间互换位置（时间不变，间隔不足1小时已标红，可再点时间调整）');
+  }else{
+    // 跨天/跨时：只把本条挪到相邻条目的日期+时间，其余内容不变
+    it.day=other.day;it.time=other.time;
+    addLog('调整「'+it.name+'」顺序：'+DAYS[od]+' '+ot+' → '+DAYS[it.day]+' '+it.time+'（仅本条移动，其他内容不变）');
+  }
+  render();
+  if(findConflicts().has(it.id))toast('顺序已调整，但与相邻内容间隔不足1小时（已标红），可点时间下拉再改',true);
+  else toast('顺序已调整');
+}
+function setPoolTargetDay(idx,val){const p=S.pool[idx];if(p){const old=p.targetDay;snapshot();p.targetDay=+val;p.targetTime=null;addLog('待排「'+p.name+'」排入日 '+(old!=null?DAYS[old]:'未定')+' → '+DAYS[val]);renderPoolOnly();saveState()}}
+function setPoolTargetTime(idx,val){const p=S.pool[idx];if(p){const old=p.targetTime;snapshot();p.targetTime=val;addLog('待排「'+p.name+'」时间 '+(old||'默认')+' → '+val);renderPoolOnly();saveState()}}
+function placePoolItem(idx){
+  const p=S.pool[idx];if(!p)return;
+  const d=(p.targetDay!=null?p.targetDay:p.day);
+  const t=p.targetTime||pickTime(d)||'9:00';
+  snapshot();
+  const it={...p,id:uid(),day:d,time:t,status:'s'};
+  S.items.push(it);S.pool.splice(idx,1);poolWarn=new Set();
+  addLog('手动排入「'+p.name+'」→ 指定 '+DAYS[d]+' '+t);
+  render();
+  if(findConflicts().has(it.id))toast('已排入 '+DAYS[d]+' '+t+'，但与相邻内容间隔不足1小时（已标红）',true);
+  else toast('已排入 '+DAYS[d]+' '+t);
+}
+function removePoolItem(idx){
+  if(idx<0||idx>=S.pool.length)return;
+  snapshot();const p=S.pool[idx];S.pool.splice(idx,1);poolWarn=new Set();
+  addLog('删除待排内容「'+p.name+'」');render();toast('已删除「'+p.name+'」');
+}
+/* 手动录入待排视频：自动识别账号/日期/类型，只进待排不自动排期 */
+function addPoolManual(){
+  const txt=$('poolInput').value||'';
+  const all=parseFlow(txt); // 待排区只收视频，避免再走 parseBrand 把同一行重复识别成品牌
+  if(!all.length){toast('没识别到内容，请按「周几：内容【干货/广告视频】」格式填写',true);return}
+  snapshot();let add=0;
+  all.forEach(p=>{
+    if(S.items.some(i=>i.name===p.name)||S.pool.some(x=>x.name===p.name))return;
+    if(p.owner&&PEOPLE.indexOf(p.owner)<0)PEOPLE.push(expandName(p.owner));
+    S.pool.push({...p,status:'p'});add++;
+    addLog('录入待排（待定）「'+p.name+'」· '+DAYS[p.day]);
+  });
+  if(!add){undoStack.pop();$('undoBtn').disabled=!undoStack.length;toast('内容都已存在，未重复添加',true);return}
+  $('poolInput').value='';renderPeople();render();
+  toast('已加入待排 '+add+' 条（待定，可手动排入或排到下周）');
+}
+/* 待排项标记「排到下周」：仅打标记留在待排区，本周不排，等下周处理 */
+function toggleNextWeek(idx){
+  const p=S.pool[idx];if(!p)return;
+  snapshot();p.nextWeek=!p.nextWeek;
+  addLog('「'+p.name+'」'+(p.nextWeek?'标记为排到下周（本周保持待定）':'取消下周标记'));
+  render();toast(p.nextWeek?'已标记排到下周，本周不排':'已取消下周标记');
+}
+function undo(){
+  if(!undoStack.length)return;const s=undoStack.pop();
+  S.items=s.items;S.pool=s.pool;S.log=s.log;poolWarn=new Set();
+  $('undoBtn').disabled=!undoStack.length;addLog('撤回上一步');render();toast('已撤回');
+}
+function reset(){loadWeek(S.week);toast('已重置')}
+function toggleMore(){
+  var m=$('moreMenu'),open=m.style.display!=='none';
+  m.style.display=open?'none':'flex';
+  $('moreBtn').textContent=open?'更多操作 ▾':'更多操作 ▴';
+}
+document.addEventListener('click',function(e){
+  if(!e.target.closest('.more-wrap')){if($('moreMenu').style.display!=='none')toggleMore();return}
+  if(e.target.closest('.more-menu button'))toggleMore();
+});
+
+/* ===== 人员名单 ===== */
+function renderPeople(){
+  $('peopleChips').innerHTML=PEOPLE.map((p,i)=>'<span class="chip">'+esc(p)+'<span class="del" title="删除" onclick="removePerson('+i+')">×</span></span>').join('');
+}
+function addPerson(){
+  let v=$('newPerson').value.trim();if(!v)return;
+  v=expandName(v);
+  if(PEOPLE.indexOf(v)<0){PEOPLE.push(v);addLog('补充人员/账号：'+v)}
+  $('newPerson').value='';renderPeople();render();toast('已添加：'+v+'（排期表负责人下拉已同步）');
+}
+function removePerson(i){PEOPLE.splice(i,1);renderPeople();render()}
+
+/* ===== 间隔冲突 ===== */
+function findConflicts(){
+  const c=new Set();
+  for(let d=0;d<7;d++){const a=act(d);
+    for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){
+      if(Math.abs(SLOT_MIN(a[i].time)-SLOT_MIN(a[j].time))<60){c.add(a[i].id);c.add(a[j].id)}
+    }
+  }
+  return c;
+}
+
+/* 一键修正时间冲突：同一天里若有条目与前一条间隔不足 1 小时，只把后一条挪到合适档位；
+   档位优先用当天条数对应的偏好（工作日 2 条=9:00/13:00，3 条=9:00/10:00/13:00，周末优先 10:00），
+   再按最近档位兜底；会避让当天其他条目的原时间，原本不冲突的条目不动 */
+function fixTimeConflicts(){
+  if(!CS.admin)return toast('访客只读');
+  if(!findConflicts().size)return toast('当前没有时间冲突');
+  snapshot();
+  let changed=0;const stuck=[];
+  for(let d=0;d<7;d++){
+    const list=act(d).slice().sort((a,b)=>SLOT_MIN(a.time)-SLOT_MIN(b.time));
+    if(list.length<2)continue;
+    const pref=prefSlots(d,list.length).concat(SLOTS).filter((v,i,a)=>a.indexOf(v)===i);
+    const orig=list.map(i=>SLOT_MIN(i.time));
+    const assigned=[];
+    for(let k=0;k<list.length;k++){
+      const it=list[k];let m=SLOT_MIN(it.time);
+      if(assigned.some(u=>Math.abs(u-m)<60)){
+        const later=orig.slice(k+1);
+        const pick=pref.find(s=>{const v=SLOT_MIN(s);
+          return assigned.every(u=>Math.abs(u-v)>=60)&&later.every(u=>Math.abs(u-v)>=60)});
+        if(pick){if(it.time!==pick){it.time=pick;changed++}m=SLOT_MIN(pick)}
+        else stuck.push(it.name);
+      }
+      assigned.push(m);
+    }
+  }
+  if(!changed){
+    undoStack.pop();$('undoBtn').disabled=!undoStack.length;
+    toast('当天时间档已排满，请用 ↑↓ 换顺序或手动改时间',true);return;
+  }
+  addLog('一键修正时间冲突：'+changed+' 条挪到不冲突的时间档'+(stuck.length?'，'+stuck.length+' 条时间档已满未处理':''));
+  render();
+  toast('已修正 '+changed+' 条时间'+(stuck.length?'，'+stuck.length+' 条需手动调整':'')+'（可撤回）');
+}
+
+/* ===== 渲染 ===== */
+function render(){
+  const conflict=findConflicts();const rows=[];
+  for(let d=0;d<7;d++){
+    const all=S.items.filter(i=>i.day===d)
+      .map(it=>({it,c:it.status==='c'}))
+      .sort((x,y)=>SLOT_MIN(x.it.time)-SLOT_MIN(y.it.time));
+    all.forEach((row,idx)=>{
+      const it=row.it,isC=row.c,cf=conflict.has(it.id);
+      const timeCell=isC?'<td><span class="cancel-tag">'+(it.time||'—')+'<br>已取消</span></td>'
+        :'<td'+(cf?' class="dup"':'')+'><select class="inline" onchange="setTime(\''+it.id+'\',this.value)">'+slotOpts(it.time)+'</select>'+(cf?'<span class="dup-flag" title="与前一条间隔不足 1 小时">!</span>':'')+'</td>';
+      const ctrl=isC?'<span style="float:right;white-space:nowrap"><button class="mbtn restore" onclick="restoreItem(\''+it.id+'\')">恢复</button></span>'
+        :'<span style="float:right;white-space:nowrap">'
+          +'<button class="mbtn" title="上移" onclick="moveItem(\''+it.id+'\',-1)">↑</button>'
+          +'<button class="mbtn" title="下移" onclick="moveItem(\''+it.id+'\',1)">↓</button>'
+          +'<button class="mbtn out" title="排出到待排区，可撤回" onclick="ejectItem(\''+it.id+'\')">排出</button>'
+          +'<button class="mbtn x" title="取消" onclick="cancelItem(\''+it.id+'\')">×</button></span>';
+      const editable=!isC&&CS.admin;
+      const nmAttr=editable?' contenteditable="true" spellcheck="false" data-nid="'+it.id+'" data-orig="'+esc(it.name)+'" onkeydown="if(event.key===\'Enter\'){event.preventDefault();this.blur()}" onblur="setName(\''+it.id+'\',this)" title="点击可直接修改文字，回车或点别处保存"':'';
+      const nameCell='<td class="name">'+ctrl+'<span class="'+(!isC?'nm'+(editable?' nm-edit':''):'nm row-cancel')+'"'+nmAttr+'>'+esc(it.name)+'</span></td>';
+      const whoCell=isC?'<td>'+esc(it.owner)+'</td>':'<td><select class="inline" onchange="setOwner(\''+it.id+'\',this.value)">'+peopleOpts(it.owner)+'</select></td>';
+      const delCell=isC?'<td><span class="cancel-tag">已取消</span></td>':'<td><select class="inline '+(it.deliver?'st-'+esc(it.deliver):'')+'" onchange="setDeliver(\''+it.id+'\',this.value)">'+DELIVER.map(v=>'<option'+(v===it.deliver?' selected':'')+'>'+v+'</option>').join('')+'</select></td>';
+      const dateCell=idx===0?'<td class="date" rowspan="'+all.length+'">'+dayLabel(d)+'</td>':'';
+      const formCell=isC?'<td>'+esc(it.form||'视频')+'</td>':'<td><select class="inline" onchange="setForm(\''+it.id+'\',this.value)">'+formOpts(it.form||'视频')+'</select></td>';
+      rows.push('<tr class="data '+(idx%2?'alt':'')+(d>=5?' wkend':'')+'">'+dateCell+timeCell+formCell+nameCell+whoCell+delCell+'</tr>');
+    });
+  }
+  $('sched').innerHTML=rows.join('')||'<tr><td colspan="6" style="padding:26px;color:var(--muted)">点「识别并排期」生成初版</td></tr>';
+  $('stat').textContent='已排 '+S.items.filter(i=>i.status==='s').length+' 条 · 待排 '+S.pool.length+' 条';
+  $('sheetFoot').innerHTML=(conflict.size?'<span class="alert">⚠ '+conflict.size+' 条内容与前一条间隔不足 1 小时'+(CS.admin?' <button class="fix-btn" onclick="fixTimeConflicts()" title="只顺延冲突的条目，其他内容不动">一键修正</button>':'')+'</span> ':'')
+    +'提示：↑↓ 调顺序（同时间可换位、当天末条可跨到次日），排出＝移回待排区（可撤回），× 取消（可恢复）；周末浅蓝底。';
+  renderPoolOnly();
+  $('log').innerHTML=S.log.map(l=>'<div><span class="t">['+l.t+']</span>'+esc(l.m)+'</div>').join('')||'<div style="color:var(--muted)">暂无变动</div>';
+  $('logN').textContent=S.log.length+' 条';$('undoBtn').disabled=!undoStack.length;
+  if($('autoDeliverChk'))$('autoDeliverChk').checked=S.autoDeliver!==false;
+  saveState();
+}
+/* 待排区按「排入日 + 时间」排序：周一→周日、同日按时间从早到晚；
+   改排入日/时间后调用 renderPoolOnly 会立即重排，按钮下标与排序后数组保持一致 */
+function sortPool(){
+  const dayOf=p=>(p.targetDay!=null?p.targetDay:(p.day!=null?p.day:0));
+  const minOf=p=>SLOT_MIN(p.targetTime||p.time||'9:00');
+  S.pool.sort((a,b)=>(dayOf(a)-dayOf(b))||(minOf(a)-minOf(b)));
+}
+function renderPoolOnly(){
+  sortPool();
+  const list=S.pool.map((p,i)=>({p,i}));
+  const head='<div class="pool-head"><span>内容</span><span>负责人</span><span>排入日</span><span>时间</span><span>排入</span><span>删除</span><span>下周</span></div>';
+  $('poolList').innerHTML=head+(list.length?list.map(({p,i})=>
+    '<div class="pool-row'+(poolWarn.has(i)?' dup':'')+(p.nextWeek?' next':'')+'">'
+    +'<span class="pnm" title="'+esc(p.name)+'">'+esc(p.name)+(p.nextWeek?'<span class="tag-next">下周</span>':'')+'</span>'
+    +'<span>'+esc(p.owner||'—')+'</span>'
+    +'<select title="排入日" onchange="setPoolTargetDay('+i+',this.value)">'+dayOpts(p.targetDay!=null?p.targetDay:p.day)+'</select>'
+    +'<select title="排入时间" onchange="setPoolTargetTime('+i+',this.value)">'+slotOpts(p.targetTime||'9:00')+'</select>'
+    +'<button onclick="placePoolItem('+i+')">排入</button>'
+    +'<button class="del" onclick="removePoolItem('+i+')">删除</button>'
+    +'<button class="wk" onclick="toggleNextWeek('+i+')">'+(p.nextWeek?'取消':'排下周')+'</button></div>').join('')
+    :'<div class="empty">无待排内容</div>');
+}
+
+/* ===== 导出 ===== */
+function exportText(){
+  let s=weekLabel()+'朋友圈宣发排期\n';
+  for(let d=0;d<7;d++){
+    const a=act(d);
+    const c=S.items.filter(i=>i.day===d&&i.status==='c');
+    const rows=a.concat(c).sort((x,y)=>SLOT_MIN(x.time)-SLOT_MIN(y.time));
+    if(!rows.length)continue;
+    s+=fullDay(d)+'\n';
+    rows.forEach(x=>{s+=(x.time||'—')+' '+x.name+(x.status==='c'?'（已取消）':'')+'\n'});
+    s+='\n';
+  }
+  const blob=new Blob([s],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=weekLabel()+'朋友圈宣发排期.txt';a.click();URL.revokeObjectURL(a.href);toast('文本已导出（在浏览器「下载」中查看）');
+}
+function exportImage(){
+  const FONT='"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif';
+  const W=1080,M=24,TITLE=56,HEAD=44,RH=47,FOOT=44;
+  const cols=[142,104,86,0,132,104];
+  const TW=W-M*2;
+  cols[3]=TW-cols[0]-cols[1]-cols[2]-cols[4]-cols[5];
+  const X=[M];for(let i=0;i<6;i++)X.push(X[i]+cols[i]);
+  const groups=[];
+  for(let d=0;d<7;d++){
+    const rows=act(d).sort((a,b)=>SLOT_MIN(a.time)-SLOT_MIN(b.time))
+      .concat(S.items.filter(i=>i.day===d&&i.status==='c').sort((a,b)=>SLOT_MIN(a.time)-SLOT_MIN(b.time)));
+    if(rows.length)groups.push({d,rows});
+  }
+  const body=groups.reduce((s,g)=>s+g.rows.length*RH,0);
+  const H=M+TITLE+HEAD+body+FOOT+M;
+  const cv=document.createElement('canvas');cv.width=W*2;cv.height=H*2;
+  const x=cv.getContext('2d');x.scale(2,2);x.textBaseline='middle';
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const ox=M,oy=M,tw=TW,bottom=oy+TITLE+HEAD+body;
+  const fit=(txt,maxW)=>{let s2=String(txt);if(x.measureText(s2).width<=maxW)return s2;
+    while(s2.length>1&&x.measureText(s2+'…').width>maxW)s2=s2.slice(0,-1);return s2+'…'};
+  // 标题条
+  x.fillStyle='#f5a55e';x.fillRect(ox,oy,tw,TITLE);
+  x.fillStyle='#3a2a17';x.font='700 23px '+FONT;x.textAlign='center';
+  x.fillText(fit(weekLabel().replace(/-/g,'–')+'朋友圈宣发排期',tw-40),ox+tw/2,oy+TITLE/2+1);
+  // 表头
+  const hy=oy+TITLE;
+  x.fillStyle='#fbe6d3';x.fillRect(ox,hy,tw,HEAD);
+  x.fillStyle='#3b2b1c';x.font='700 14px '+FONT;
+  ['日期','分发时间','形式','具体内容','分发负责人','分发情况'].forEach(function(t2,i){
+    x.fillText(t2,X[i]+cols[i]/2,hy+HEAD/2+1);
+  });
+  // 竖线
+  x.strokeStyle='#d9dde3';x.lineWidth=1;
+  for(let i=1;i<6;i++){x.beginPath();x.moveTo(X[i]+.5,hy);x.lineTo(X[i]+.5,bottom);x.stroke()}
+  x.beginPath();x.moveTo(ox,hy+HEAD+.5);x.lineTo(ox+tw,hy+HEAD+.5);x.stroke();
+  // 数据行
+  let y=hy+HEAD;
+  groups.forEach(function(g){
+    const gh=g.rows.length*RH,wk=g.d>=5;
+    if(wk){x.fillStyle='#eaf3ff';x.fillRect(ox,y,tw,gh);
+      x.strokeStyle='#d9dde3';x.lineWidth=1;
+      for(let i=1;i<6;i++){x.beginPath();x.moveTo(X[i]+.5,y);x.lineTo(X[i]+.5,y+gh);x.stroke()}}
+    const dt=new Date(WEEKBASE);dt.setDate(dt.getDate()+g.d);
+    x.textAlign='center';
+    x.fillStyle=wk?'#24557f':'#27313b';x.font='700 15px '+FONT;
+    x.fillText(DAYS[g.d],ox+cols[0]/2,y+gh/2-9);
+    x.font='13px '+FONT;x.fillStyle=wk?'#3f6f96':'#5d6b76';
+    x.fillText('（'+(dt.getMonth()+1)+'.'+dt.getDate()+'）',ox+cols[0]/2,y+gh/2+11);
+    g.rows.forEach(function(it,ri){
+      const cy=y+ri*RH+RH/2,isC=it.status==='c';
+      // 行分隔线
+      x.strokeStyle='#d9dde3';
+      x.beginPath();x.moveTo(ox+(ri===0?0:cols[0]),y+ri*RH+.5);x.lineTo(ox+tw,y+ri*RH+.5);x.stroke();
+      // 时间
+      x.textAlign='center';x.font='14px '+FONT;
+      x.fillStyle=isC?'#b6bfc5':'#29323c';
+      x.fillText(it.time||'—',X[1]+cols[1]/2,cy);
+      // 形式
+      x.font='14px '+FONT;x.fillStyle=isC?'#b6bfc5':'#29323c';
+      x.fillText(it.form||'视频',X[2]+cols[2]/2,cy);
+      // 内容
+      x.textAlign='left';x.font='700 15px '+FONT;
+      const nameTxt=fit(it.name,cols[3]-28);
+      x.fillStyle=isC?'#aab4ba':'#1f2b35';
+      x.fillText(nameTxt,X[3]+14,cy);
+      if(isC){
+        x.strokeStyle='#aab4ba';x.lineWidth=1;
+        x.beginPath();x.moveTo(X[3]+14,cy+.5);x.lineTo(X[3]+14+x.measureText(nameTxt).width,cy+.5);x.stroke();
+        x.lineWidth=1;
+      }
+      // 负责人
+      x.textAlign='center';x.font='14px '+FONT;x.fillStyle=isC?'#b6bfc5':'#29323c';
+      x.fillText(fit(it.owner||'',cols[4]-16),X[4]+cols[4]/2,cy);
+      // 分发情况
+      const dv=isC?'':(it.deliver||'');
+      x.font='700 14px '+FONT;
+      x.fillStyle=dv==='已发'?'#1f8a5b':dv==='新增'?'#2f6fd0':dv==='延期未发'?'#b26a12':'#7c8791';
+      if(dv)x.fillText(dv,X[5]+cols[5]/2,cy);
+    });
+    // 日期格底边
+    x.strokeStyle='#d9dde3';x.beginPath();x.moveTo(ox,y+gh+.5);x.lineTo(ox+cols[0],y+gh+.5);x.stroke();
+    y+=gh;
+  });
+  // 外框
+  x.strokeStyle='#d9dde3';x.lineWidth=1;x.strokeRect(ox+.5,oy+.5,tw-1,bottom-oy-1+.5);
+  // 底注
+  x.fillStyle='#f7f8f9';x.fillRect(ox,bottom,tw,FOOT);
+  x.strokeStyle='#e6eaee';x.strokeRect(ox+.5,bottom+.5,tw-1,FOOT-1);
+  x.textAlign='center';x.fillStyle='#8a9099';x.font='12px '+FONT;
+  x.fillText('注：以上为确定宣发内容，会根据当天实际产出微调宣传顺序',ox+tw/2,bottom+FOOT/2+1);
+  cv.toBlob(function(blob){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='体德智训朋友圈宣发排期_'+weekLabel()+'.png';a.click();setTimeout(function(){URL.revokeObjectURL(url)},1000);toast('排期图片已导出（在浏览器「下载」中查看）')},'image/png');
+}
+
+/* ===== 本地保存 + 每周自动更新日期 ===== */
+const LS_KEY='pyq_sched_v1';
+function setWeekInput(){const v=WEEKBASE;$('weekStartInput').value=v.getFullYear()+'-'+pad2(v.getMonth()+1)+'-'+pad2(v.getDate())}
+function saveState(){try{
+  localStorage.setItem(LS_KEY,JSON.stringify({items:S.items,pool:S.pool,log:S.log,week:S.week,
+    archives:ARCHIVES,
+    people:PEOPLE,brand:$('brandInput').value,flow:$('flowInput').value,weekStart:WEEKBASE.getTime(),seq:seq,timeRuleV2:S.timeRuleV2===true,restoredManual:S.restoredManual===true,autoDeliver:S.autoDeliver!==false}));
+}catch(e){}
+}
+/* 一次性补回此前被误清空的手动排入视频：表格为空且未恢复过时执行 */
+function restoreManualOnce(){
+  if(S.restoredManual)return false;
+  if(S.items.length>0){S.restoredManual=true;return false} // 用户已有排期，不覆盖
+  snapshot();
+  RESTORE_MANUAL.forEach(p=>{S.items.push({...p,id:uid(),deliver:'',status:'s'})});
+  S.restoredManual=true;
+  addLog('自动恢复此前手动排入的 '+RESTORE_MANUAL.length+' 条视频（原日期时间，可撤回）');
+  return true;
+}
+function loadState(){try{
+  const raw=localStorage.getItem(LS_KEY);if(!raw)return false;
+  const o=JSON.parse(raw);if(!o||!Array.isArray(o.items))return false;
+  S={items:o.items,pool:o.pool||[],log:o.log||[],week:o.week||4,restoredManual:o.restoredManual===true,autoDeliver:o.autoDeliver!==false};
+  ARCHIVES=(o.archives&&typeof o.archives==='object'&&!Array.isArray(o.archives))?o.archives:{};
+  mergeHistory();
+  if(Array.isArray(o.people)&&o.people.length)PEOPLE=o.people;
+  seq=o.seq||0;$('brandInput').value=o.brand||'';$('flowInput').value=o.flow||'';
+  fixStateIntegrity();
+  const stored=new Date(o.weekStart);
+  let bumped=false;
+  if(isNaN(stored)||stored<MONDAY){WEEKBASE=new Date(MONDAY);bumped=true}
+  else WEEKBASE=stored;
+  if(o.timeRuleV2!==true){normalizeTimes(true);S.timeRuleV2=true;try{localStorage.setItem(LS_KEY,JSON.stringify(Object.assign({},o,{timeRuleV2:true,items:S.items,log:S.log})))}catch(e){}}
+  else S.timeRuleV2=true;
+  return bumped?'bumped':true;
+}catch(e){return false}}
+
+/* ===== 初始化 ===== */
+/* 示例种子：首次打开写入两条占位内容（无真实数据），仅执行一次；可自行编辑替换 */
+(function seedDemoWeek(){
+  try{
+    if(localStorage.getItem('pyq_seed_demo_v1')==='1')return;
+    var ROWS=[{"day":0,"time":"9:00","form":"海报","name":"示例内容1（请替换为真实排期）","owner":"","deliver":""},{"day":1,"time":"10:00","form":"视频","name":"示例内容2（请替换为真实排期）","owner":"","deliver":""}];
+    var items=ROWS.map(function(r,i){return {id:'demo_'+(i+1),name:r.name,day:r.day,time:r.time,form:r.form,owner:r.owner,deliver:r.deliver,status:'s',kind:'none',cat:'b',deliverMarked:true,targetDay:r.day,targetTime:r.time}});
+    localStorage.setItem(LS_KEY,JSON.stringify({items:items,pool:[],log:[],week:4,archives:{},people:PEOPLE,brand:'',flow:'',weekStart:MONDAY.getTime(),seq:0,timeRuleV2:true,restoredManual:true,autoDeliver:false}));
+    localStorage.setItem('pyq_seed_demo_v1','1');
+  }catch(e){}
+})();
+mergeHistory();
+const restored=loadState();
+if(normalizeNames()){
+  addLog('人员名单中的单字姓氏已自动补全为全名并去重');
+  saveState();
+}
+if(restored){
+  if(restored==='bumped')addLog('日期已自动更新到本周：'+weekLabel());
+  if(restoreManualOnce())saveState();
+  refreshWeekChrome();setWeekInput();renderPeople();render();
+}else{
+  $('brandInput').value=EXAMPLE_BRAND;$('flowInput').value=EXAMPLE_FLOW;
+  refreshWeekChrome();setWeekInput();renderPeople();doSchedule(false);
+}
+
+/* 到点自动标记：打开页面立即补标一次，之后每 30 秒检查；切周时也检查 */
+autoMarkDelivered();
+CS.autoTm=setInterval(autoMarkDelivered,30000);
+window.addEventListener('visibilitychange',()=>{if(!document.hidden)autoMarkDelivered()});
+</script>
+</body>
+</html>

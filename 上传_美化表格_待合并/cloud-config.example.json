@@ -1,0 +1,28 @@
+{
+  "projectName": "朋友圈宣发自动排期工具",
+  "domainPrefix": "YOUR_DOMAIN_PREFIX",
+  "appId": "wbapp_YOUR_APP_ID",
+  "shareCode": "YOUR_SHARE_CODE",
+  "frontend": {
+    "cloudConfigVariable": "CLOUD_PUB",
+    "endpoint": "https://YOUR_DOMAIN_PREFIX.app.workbuddy.host",
+    "oauthRelayBaseUrl": "https://www.workbuddy.cn/v2/as/genie-baas/oauth",
+    "publishableKey": "YOUR_PUBLISHABLE_KEY"
+  },
+  "database": {
+    "tables": [
+      "pyq_auth",
+      "pyq_schedule"
+    ],
+    "functions": [
+      "pyq_login(text,text)",
+      "pyq_save(text,text,jsonb)"
+    ],
+    "sharedStateRowId": 1
+  },
+  "sync": {
+    "pollIntervalMs": 5000,
+    "localStorageKey": "pyq_sched_v1",
+    "adminSessionStorageKey": "pyq_admin_session"
+  }
+}

@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>朋友圈宣发自动排期</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#fff; --line:#e2e5ea; --text:#1f2329; --muted:#7b828c;
+  --orange:#f4a460; --orange-h:#fde3d0; --brand:#2f6fd0; --cancel:#c0392b; --cancel-bg:#fdecea;
+  --warn:#e74c3c; --warn-bg:#fdecea; --ok:#16856a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+.wrap{max-width:1220px;margin:0 auto;padding:22px 20px 40px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+h1{font-size:22px;font-weight:600}
+.tag{background:#eef0f3;color:var(--muted);padding:3px 10px;border-radius:12px;font-size:12px}
+.tag.week{background:var(--orange-h);color:#a35a1c;font-weight:600}
+.sub{color:var(--muted);font-size:12px;margin-bottom:16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+button{font-family:inherit;font-size:12px;padding:8px 13px;border:1px solid var(--line);background:#fff;border-radius:7px;cursor:pointer;color:var(--text)}
+button:hover{border-color:#b9c0c9;background:#fafbfc}
+button.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+button.primary:hover{background:#255cb0}
+button.export{background:var(--orange);color:#fff;border-color:#e8934e;font-weight:600}
+button.export:hover{background:#e8934e}
+button.danger{color:var(--cancel);border-color:#f0c9c4}
+button.danger:hover{background:var(--cancel-bg);border-color:var(--cancel)}
+.wkpick{font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
+.wkpick input{font-size:11px;padding:3px 6px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.sp{width:10px}
+.more-wrap{position:relative}
+.more-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:180px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;display:none;flex-direction:column;gap:4px}
+.more-menu button{width:100%;text-align:left;white-space:nowrap}
+.more-menu .autodel{width:100%}
+
+/* 排期表：仿原表格，6 列 */
+.sheet{background:#fff;border:1px solid #cfd3d9;border-radius:6px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+.sheet-title{background:linear-gradient(180deg,#f8b277,#f4a460);color:#3a2a17;text-align:center;font-size:19px;font-weight:700;padding:13px;border-bottom:2px solid #e8934e;letter-spacing:.5px}
+table.grid{width:100%;border-collapse:collapse;table-layout:fixed}
+table.grid th,table.grid td{border:1px solid #c9ced6;padding:0;vertical-align:middle}
+table.grid th{background:var(--orange-h);color:#333;font-weight:700;text-align:center;font-size:14px;padding:9px 4px}
+.c-date{width:12%}.c-time{width:10%}.c-form{width:8%}.c-name{width:36%}.c-who{width:16%}.c-state{width:18%}
+tr.data td{height:46px;text-align:center;font-size:14px}
+tr.data td.name{text-align:left;padding:6px 8px;line-height:1.4}
+tr.data td.date{font-weight:700;background:#fffdfb;font-size:14px}
+tr.data.alt td{background:#fbfcfd}
+tr.data.alt td.date{background:#faf8f5}
+/* 周末行：浅蓝底 + 左侧蓝条，与工作日区分 */
+tr.data.wkend td{background:#eef5fd}
+tr.data.wkend td.date{background:#e2eefc;font-weight:700;color:#22558f;box-shadow:inset 3px 0 0 var(--brand)}
+tr.data.wkend.alt td{background:#f3f8fe}
+tr.data.wkend.alt td.date{background:#e8f1fd}
+.nm{font-weight:600}
+.nm-edit{cursor:text;border-radius:4px;padding:1px 3px;transition:background .12s,box-shadow .12s}
+.nm-edit:hover{background:#fff6ea;box-shadow:inset 0 0 0 1px var(--orange)}
+.nm-edit:focus{outline:none;background:#fff;box-shadow:inset 0 0 0 2px var(--orange)}
+body.readonly .nm-edit{pointer-events:none}
+.row-cancel{text-decoration:line-through;color:var(--cancel);opacity:.75}
+.cancel-tag{font-size:11px;color:var(--cancel);font-weight:400}
+.inline{width:100%;height:100%;border:none;background:transparent;font-family:inherit;font-size:13px;text-align:center;color:var(--text);padding:4px 3px;border-radius:4px;outline:none}
+.inline:hover{background:#f4f6f9}
+.inline:focus{background:#fff;box-shadow:inset 0 0 0 2px var(--brand)}
+select.inline{cursor:pointer;appearance:none}
+select.inline.st-已发,select.inline.st-ok{color:var(--ok);font-weight:600}
+select.inline.st-延期未发,select.inline.st-不在私域发,select.inline.st-delay,select.inline.st-no{color:#c2681a}
+select.inline.st-新增,select.inline.st-new{color:var(--brand);font-weight:700}
+.mbtn{border:none;background:transparent;color:#a9b1bb;cursor:pointer;font-size:11px;padding:2px 5px;border-radius:4px;line-height:1.2;font-weight:400}
+.mbtn:hover{background:#eef0f3;color:var(--text)}
+.mbtn.x:hover{background:var(--cancel-bg);color:var(--cancel)}
+.mbtn.out{color:#9aa5b1}
+.mbtn.out:hover{background:#e8f0fe;color:var(--brand)}
+.mbtn.restore{color:var(--brand);font-size:11px}
+/* 间隔冲突高亮 */
+td.dup,td.dup-day{background:var(--warn-bg)!important;box-shadow:inset 0 0 0 2px var(--warn);color:var(--warn);font-weight:700;animation:dupflash 1.2s ease-out 2}
+td.dup-day{font-size:13px}
+@keyframes dupflash{0%,100%{background:var(--warn-bg)}50%{background:#ffc9c4}}
+.dup-flag{font-size:10px;color:var(--warn);font-weight:700;margin-left:4px}
+.sheet-foot{border-top:1px solid #c9ced6;background:#fdfdfd;color:#666;font-size:12px;padding:9px 12px}
+.sheet-foot .alert{color:var(--warn);font-weight:700}
+
+/* 下方工具区 */
+.lower{display:grid;grid-template-columns:1.45fr 1fr;gap:14px;margin-top:16px}
+@media(max-width:980px){.lower{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.import-cta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 14px;background:#eef4ff;border-bottom:1px solid #c9d6e8}
+.import-cta .ict-title{font-size:14px;font-weight:600;color:var(--brand);white-space:nowrap}
+.import-cta .ict-desc{font-size:11px;color:var(--muted);flex:1;min-width:170px;line-height:1.5}
+.import-cta button.primary{font-size:13px;padding:9px 18px;white-space:nowrap}
+.ph{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:#fafbfc}
+.ph h2{font-size:14px;font-weight:600}
+.ph .n{font-size:11px;color:var(--muted)}
+.pb{padding:12px 14px}
+.sect{margin-bottom:14px}.sect:last-child{margin-bottom:0}
+.st2{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:7px}
+/* 填报框 */
+textarea{font-family:inherit;font-size:12.5px;width:100%;border:1px solid var(--line);border-radius:7px;padding:9px 10px;line-height:1.75;resize:vertical;background:#fff;color:var(--text);outline:none}
+textarea:focus{border-color:var(--brand)}
+.act-row{display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap}
+.hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.65}
+.hint b{color:var(--text)}
+/* 待排 */
+.pool-head{display:grid;grid-template-columns:1fr 74px 64px 70px 44px 44px 52px;gap:5px;padding:0 7px 5px;font-size:11px;color:var(--muted);font-weight:600;text-align:center}
+.pool-head span:first-child{text-align:left}
+.pool-row{display:grid;grid-template-columns:1fr 74px 64px 70px 44px 44px 52px;gap:5px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:7px;margin-bottom:6px;background:#fff;font-size:12px}
+.pool-row.next{border-color:#c9d6e8;background:#f6f9ff}
+.tag-next{display:inline-block;font-size:10px;color:#35629c;background:#e8f0fc;border-radius:4px;padding:1px 4px;margin-left:4px;vertical-align:middle}
+.pool-row.dup{border-color:var(--warn);background:var(--warn-bg)}
+.pool-row .pnm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pool-row .pnm small{color:var(--muted)}
+.pool-row select{font-family:inherit;font-size:11px;padding:4px 2px;border:1px solid var(--line);border-radius:5px;width:100%;background:#fff;color:var(--text);cursor:pointer}
+.pool-row button{padding:4px 5px;font-size:11px}
+.pool-row button.del{color:var(--cancel);border-color:#f0c9c4}
+.pool-row button.del:hover{background:var(--cancel-bg)}
+.pool-row button.wk{color:#35629c;border-color:#c9d6e8}
+.pool-row button.wk:hover{background:#e8f0fc}
+.empty{color:var(--muted);font-size:12px;padding:10px 0;text-align:center;border:1px dashed var(--line);border-radius:7px}
+/* 人员名单 chips */
+.people-box{border:1px solid var(--line);border-radius:8px;padding:8px;background:#fafbfc}
+.chip{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:3px 6px 3px 9px;font-size:11px;margin:0 5px 5px 0}
+.chip .del{cursor:pointer;color:#b9c0c9;font-size:13px;line-height:1}
+.chip .del:hover{color:var(--cancel)}
+.people-add{display:flex;gap:6px;margin-top:4px}
+.people-add input{margin:0;flex:1;font-size:11px;padding:5px 8px}
+.people-add button{padding:5px 10px;font-size:11px}
+input{font-family:inherit;font-size:12px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text);outline:none}
+input:focus{border-color:var(--brand)}
+.log{max-height:190px;overflow:auto;font-size:12px}
+.log div{padding:5px 0;border-bottom:1px dashed var(--line);word-break:break-word}
+.log .t{color:var(--muted);font-variant-numeric:tabular-nums;margin-right:5px}
+.rules{font-size:11.5px;color:var(--muted);line-height:1.7}
+.rules b{color:var(--text)}
+details summary{cursor:pointer;font-size:12px;color:var(--muted);font-weight:600;outline:none}
+.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#2b2f36;color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;max-width:80vw}
+.toast.show{opacity:1}
+.toast.warn{background:var(--warn)}
+/* 权限与登录 */
+.autodel{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 10px;background:#fff;cursor:pointer;user-select:none}
+.autodel input{accent-color:var(--brand);cursor:pointer;margin:0}
+body.readonly .autodel{opacity:.5;pointer-events:none}
+.authbox{margin-left:auto;display:inline-flex;align-items:center;gap:8px}
+.auth-badge{font-size:11px;padding:3px 9px;border-radius:12px;font-weight:600}
+.auth-badge.guest{background:#eef0f3;color:#7b828c}
+.auth-badge.admin{background:#e6f4ea;color:#16856a}
+body.readonly .bar button,body.readonly .mbtn,body.readonly select,body.readonly .pool-row button,
+body.readonly textarea,body.readonly .wk,body.readonly .del,body.readonly .out,body.readonly .import-cta button{opacity:.5;pointer-events:none}
+body.readonly .bar button.exp-allow{opacity:1;pointer-events:auto}
+body.readonly #poolInput{pointer-events:none}
+.modal-mask{position:fixed;inset:0;background:rgba(20,24,30,.45);display:none;align-items:center;justify-content:center;z-index:120}
+.modal-mask.show{display:flex}
+.modal{background:#fff;border-radius:12px;width:340px;max-width:90vw;padding:24px;box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.modal h3{margin:0 0 6px;font-size:17px}
+.modal p{margin:0 0 16px;font-size:12px;color:var(--muted)}
+.modal label{display:block;font-size:12px;margin:10px 0 4px;color:var(--text)}
+.modal input{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line);border-radius:6px;font-size:14px}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.modal .acts button{padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-size:13px}
+.modal .acts .ok{background:var(--brand);color:#fff}
+.modal .acts .no{background:#eef0f3;color:var(--text)}
+.sync-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c9ced6;margin-left:6px}
+.sync-dot.live{background:#2fb37a;box-shadow:0 0 0 3px rgba(47,179,122,.15)}
+</style>
+</head>
+<body>
+<div class="modal-mask" id="loginMask">
+  <div class="modal">
+    <h3>管理员登录</h3>
+    <p>管理员可编辑排期并同步给所有设备；访客只能查看。</p>
+    <label>账号</label><input id="loginUser" autocomplete="username" placeholder="管理员账号">
+    <label>密码</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="密码">
+    <div class="acts">
+      <button class="no" onclick="closeLogin()">取消</button>
+      <button class="ok" onclick="submitLogin()">登录</button>
+    </div>
+  </div>
+</div>
+<div class="wrap">
+<header>
+  <h1>朋友圈宣发自动排期</h1>
+  <span class="tag week" id="weekTag">本周排期</span>
+  <label class="wkpick" title="日期按今天所在周自动更新，可手动改起始日">周起始 <input type="date" id="weekStartInput" onchange="setWeekStart(this.value)"></label>
+  <button onclick="backToThisWeek()" title="回到今天所在周">回到本周</button>
+  <span id="authBox" class="authbox">
+    <span id="authBadge" class="auth-badge guest">访客 · 只读</span>
+    <span id="syncDot" class="sync-dot" title="云端同步状态"></span>
+    <button id="authBtn" onclick="openLogin()" title="管理员登录后可以修改排期">管理员登录</button>
+  </span>
+</header>
+<div class="sub">粘贴填报 → 识别排期 → 微调导出；排不进的进「待排」。详细规则见下方。</div>
+
+<div class="bar">
+  <button class="export exp-allow" onclick="exportImage()">导出本周排期图片</button>
+  <button class="exp-allow" onclick="exportText()">导出文本</button>
+  <button onclick="undo()" id="undoBtn" disabled>撤回</button>
+  <div class="more-wrap">
+    <button id="moreBtn" onclick="toggleMore()">更多操作 ▾</button>
+    <div class="more-menu" id="moreMenu">
+      <button onclick="normalizeTimes()" title="按当天条数调整时间：工作日2条=9:00/13:00，3条=9:00/10:00/13:00，周末优先10:00；只改时间，日期和内容不动">按新规则重排时间</button>
+      <button onclick="reset()">重置</button>
+      <button class="danger" onclick="clearAll()" title="仅清空表格内的排期，下方待排内容与填报框保留">清空表格排期</button>
+      <label class="autodel" title="到分发时间点后，分发情况仍为空或「新增」且未被手动改过的条目，自动标为「已发」；仅管理员在线时执行"><input type="checkbox" id="autoDeliverChk" checked onchange="toggleAutoDeliver()"> 到点自动标「已发」</label>
+    </div>
+  </div>
+</div>
+
+<div class="sheet">
+  <div class="sheet-title" id="sheetTitle">本周朋友圈宣发排期</div>
+  <table class="grid">
+    <colgroup><col class="c-date"><col class="c-time"><col class="c-form"><col class="c-name"><col class="c-who"><col class="c-state"></colgroup>
+    <thead><tr><th>日期</th><th>分发时间</th><th>形式</th><th>具体内容</th><th>分发负责人</th><th>分发情况</th></tr></thead>
+    <tbody id="sched"></tbody>
+  </table>
+  <div class="sheet-foot" id="sheetFoot"></div>
+</div>
+
+<div class="lower">
+  <div class="panel">
+    <div class="import-cta">
+      <span class="ict-title">📥 识别导入 · 品牌 + 流量</span>
+      <span class="ict-desc">填好两框，点这里生成初版</span>
+      <button class="primary" onclick="autoSchedule()">识别并排期</button>
+    </div>
+    <div class="ph"><h2>① 品牌部填报</h2><span class="n">周几：内容（负责人）、内容（负责人）</span></div>
+    <div class="pb" style="padding-bottom:6px">
+      <textarea id="brandInput" rows="4" spellcheck="false"></textarea>
+      <div class="act-row" style="margin-top:8px">
+        <button class="primary" onclick="$('brandImage').click()" title="上传排期截图，自动识别并填入下方文本框">📷 识别图片填入</button>
+        <input type="file" id="brandImage" accept="image/*" style="display:none" onchange="ocrBrandImage(this.files[0])">
+        <span class="hint" style="margin:0" id="ocrHint">上传截图自动识别（马赛克行跳过）</span>
+      </div>
+    </div>
+    <div class="ph" style="border-top:1px solid var(--line)"><h2>② 流量部填报</h2><span class="n">账号单独一行，下面写 周几：内容【干货/广告视频】</span></div>
+    <div class="pb">
+      <textarea id="flowInput" rows="8" spellcheck="false"></textarea>
+    </div>
+    <div class="ph" style="border-top:1px solid var(--line)"><h2>待排（未排进初版）</h2><span class="n" id="stat"></span></div>
+    <div class="pb">
+      <textarea id="poolInput" rows="2" spellcheck="false" placeholder="自己填写待排视频，如：&#10;官号&#10;周一：练二头【干货视频】"></textarea>
+      <div class="act-row">
+        <button onclick="addPoolManual()">识别并加入待排</button>
+      </div>
+      <div id="poolList"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><h2>人员 / 账号名单</h2><span class="n">点 × 删除，可自行补充</span></div>
+    <div class="pb" style="padding-top:10px">
+      <div class="people-box">
+        <div id="peopleChips"></div>
+        <div class="people-add"><input id="newPerson" placeholder="输入人员或账号" onkeydown="if(event.key==='Enter')addPerson()"><button onclick="addPerson()">添加</button></div>
+      </div>
+    </div>
+    <div class="ph" style="border-top:1px solid var(--line)"><h2>变动日志</h2><span class="n" id="logN">0 条</span></div>
+    <div class="pb">
+      <div class="log" id="log"></div>
+      <div class="sect" style="margin-top:14px">
+        <details><summary>排期规则（点开查看）</summary>
+          <div class="rules" style="margin-top:8px">
+            <b>1</b> 部门填的日期＝发布时间，系统据此排初版<br>
+            <b>2</b> 品牌优先排当天；每天最多 <b>3</b> 条<br>
+            <b>3</b> 干货视频每天 <b>1</b> 条，撞车往后顺延<br>
+            <b>4</b> 广告可与干货同天，共占名额<br>
+            <b>5</b> 品牌满 3 条 → 当天不排视频<br>
+            <b>6</b> 周末视频限 <b>1</b> 条，品牌不限<br>
+            <b>7</b> 相邻两条间隔 <b>≥1 小时</b>；时间半小时一档可选<br>
+            <b>8</b> 排不进的转「待排」，可手动排入<br>
+            <b>9</b> 取消只在原位标记，其余不动；点「恢复」或「撤回」还原<br>
+            <b>10</b> 到分发时间点后，分发情况仍为空或「新增」且未手动改过的条目，自动标「已发」（管理员在线时执行并同步）；手动改过分发的不再覆盖，可在「更多操作」中关闭
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const DAYS=['周一','周二','周三','周四','周五','周六','周日'];
+const DAYIDX={'一':0,'二':1,'三':2,'四':3,'五':4,'六':5,'日':6,'天':6,'1':0,'2':1,'3':2,'4':3,'5':4,'6':5,'7':6};
+/* 日期行统一识别：周1 / 星期一 / 礼拜五 / 周一11点 / 周二14:00 均可（日期后允许直接跟时间点） */
+const DAYRE=/^(?:周|星期|礼拜)\s*([一二三四五六日天1-7])\s*(?:[:：]\s*|\s+|(?=\d))(.+)$/;
+const SLOTS=[];for(let h=9;h<=20;h++){SLOTS.push(h+':00');SLOTS.push(h+':30')}
+const SLOT_MIN=t=>{const p=String(t||'9:00').split(':');return (+p[0])*60+(+p[1]||0)};
+/* 日期自动跟随当前周：以今天所在周的周一为基准 */
+const MONDAY=(()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d})();
+let WEEKBASE=new Date(MONDAY);
+const pad2=n=>(n<10?'0':'')+n;
+function weekKey(base){return base.getFullYear()+'-'+pad2(base.getMonth()+1)+'-'+pad2(base.getDate())}
+function weekLabel(){
+  const b=WEEKBASE,e=new Date(b);e.setDate(e.getDate()+6);
+  // 归属月份按周四判定：跨月周中周四落在哪个月，整周就算哪个月（避免 11.30-12.6 被算成 11 月）
+  const thu=new Date(b);thu.setDate(thu.getDate()+3);
+  return (thu.getMonth()+1)+'月第'+Math.ceil(thu.getDate()/7)+'周（'+(b.getMonth()+1)+'.'+b.getDate()+'-'+(e.getMonth()+1)+'.'+e.getDate()+'）';
+}
+function fullDay(d){const x=new Date(WEEKBASE);x.setDate(x.getDate()+d);return DAYS[d]+'（'+(x.getMonth()+1)+'月'+x.getDate()+'日）'}
+function dayLabel(d){const x=new Date(WEEKBASE);x.setDate(x.getDate()+d);return DAYS[d]+'（'+(x.getMonth()+1)+'.'+x.getDate()+'）'}
+const DELIVER=['','新增','已发','延期未发','不在私域发'];
+const FORMOF={video:'视频',poster:'海报',article:'推文',image:'图片'};
+const FORMS=['海报','图片','视频','推文','直播','链接']; // 形式下拉可选项
+const EXAMPLE_BRAND='周三：上岗进行时-健萌篇（汤子馨）\n周四：成都开业预热海报（汤子馨）、纠正课案例推文（曹洁荟）\n周五：ACSM次条推文转发（曹洁荟）';
+const EXAMPLE_FLOW='官号\n周二：练下胸【干货视频】\n周四：引体向上【干货视频】\n周五：健身技巧【干货视频】\n周六：练肩技巧【干货视频】\n周日：深圳教练张嘉俊【广告视频】\n女号\n周五：健身变美【干货视频】';
+/* 一次性恢复：用户此前手动排入、后被误清空的 6 条视频（按原日期时间） */
+const RESTORE_MANUAL=[
+  {name:'臀推【女号干货视频】',cat:'v',kind:'edu',form:'视频',day:5,time:'9:00',owner:'佃桂梅'},
+  {name:'哑铃划船练背【女号干货视频】',cat:'v',kind:'edu',form:'视频',day:1,time:'9:00',owner:'佃桂梅'},
+  {name:'练后束【官号干货视频】',cat:'v',kind:'edu',form:'视频',day:3,time:'9:00',owner:'佃桂梅'},
+  {name:'避开斜方肌【官号干货视频】',cat:'v',kind:'edu',form:'视频',day:2,time:'9:00',owner:'佃桂梅'},
+  {name:'饮料-n碗米饭【官号广告视频】',cat:'v',kind:'ad',form:'视频',day:1,time:'13:00',owner:'佃桂梅'},
+  {name:'肱肌【官号干货视频】',cat:'v',kind:'edu',form:'视频',day:0,time:'11:00',owner:'佃桂梅'}
+];
+let S={items:[],pool:[],log:[],week:4};
+let ARCHIVES={}; // 按周存档：weekKey(周一日期) → {items,pool,log}，切走自动存、切回自动读
+const HISTORY_ARCHIVES={"2026-07-13":{"items":[{"id":"h10002","name":"外胚中胚内胚【广告视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10000","name":"开班表数据更新","day":0,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10001","name":"谢思源活动视频","day":0,"time":"13:00","form":"视频","owner":"黄蕾","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"13:00"},{"id":"h10004","name":"引体向上【干货视频】","day":1,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10003","name":"理论实操课视频","day":1,"time":"17:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"17:00"},{"id":"h10006","name":"纠正训练课官宣推文","day":2,"time":"9:00","form":"推文","owner":"黄蕾","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10005","name":"改善副乳【女号干货视频】","day":2,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"13:00"},{"id":"h10008","name":"体态线下课海报","day":3,"time":"9:00","form":"海报","owner":"黄蕾","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10007","name":"体态直播预告海报","day":3,"time":"13:00","form":"海报","owner":"黄蕾","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"13:00"},{"id":"h10011","name":"学员个人晋升海报（非健萌）","day":4,"time":"9:00","form":"海报","owner":"黄蕾","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10009","name":"胸廓压缩【干货视频】","day":4,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"13:00"},{"id":"h10010","name":"最强大脑预告海报","day":4,"time":"17:00","form":"海报","owner":"黄蕾","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"17:00"},{"id":"h10012","name":"身材打分【广告视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10013","name":"肱骨前移改善【女号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-07-20":{"items":[{"id":"h10015","name":"卧推歪【干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10014","name":"开班表数据更新","day":0,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10016","name":"推肩【干货视频】","day":1,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10018","name":"暑期营销案例推文","day":2,"time":"9:00","form":"推文","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10017","name":"龙门架练下胸【干货视频】","day":2,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"13:00"},{"id":"h10019","name":"健身想象力【女号干货视频】","day":3,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10022","name":"开学季九宫格海报","day":4,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10020","name":"不要耸肩【干货视频】","day":4,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"10:00"},{"id":"h10021","name":"最强大脑活动视频","day":4,"time":"13:00","form":"视频","owner":"黄蕾","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"13:00"},{"id":"h10023","name":"教练案例故事（李宛霖）【女号广告视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10024","name":"长沙学员变化【广告视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"延期未发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"},{"id":"h10025","name":"情敌vs兄弟【干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"延期未发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-07-27":{"items":[{"id":"h10026","name":"开班表数据更新","day":0,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10027","name":"官号训练氛围视频","day":1,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10028","name":"腹肌带练【干货视频】","day":2,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10029","name":"上岗进行时健萌篇海报","day":3,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10030","name":"张雨四重奏【广告视频】","day":4,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10031","name":"建军节海报","day":5,"time":"10:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10032","name":"下背3个动作【干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-08-03":{"items":[{"id":"h10034","name":"保加利亚单腿蹲【女号干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10033","name":"开班表数据更新","day":0,"time":"11:30","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"11:30"},{"id":"h10036","name":"拔河比赛报名海报","day":1,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10035","name":"动察局推文转发","day":1,"time":"15:00","form":"推文","owner":"汤子馨","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"15:00"},{"id":"h10037","name":"臀推【女号干货视频】","day":2,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10039","name":"毁肩6动作【官号干货视频】","day":3,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10038","name":"山羊挺身1【女号干货视频】","day":3,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"13:00"},{"id":"h10042","name":"谢思源活动总结推文","day":4,"time":"9:00","form":"推文","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10040","name":"卧推3误区【官号干货视频】","day":4,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"","status":"c","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"13:00"},{"id":"h10041","name":"练髋【女号干货视频】","day":4,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"13:00"},{"id":"h10043","name":"高位下拉【女号干货视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10044","name":"侧平举技巧【官号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"新增","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"},{"id":"h10045","name":"上学的一天vlog【女号广告视频】","day":6,"time":"14:00","form":"视频","owner":"佃桂梅","deliver":"","status":"c","kind":"ad","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"14:00"}],"pool":[],"log":[]},"2026-08-10":{"items":[{"id":"h10047","name":"坐姿划船【女号干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10046","name":"开班表数据更新","day":0,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10050","name":"上学的一天vlog【女号广告视频】","day":1,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10048","name":"大学生案例推文","day":1,"time":"10:30","form":"推文","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"10:30"},{"id":"h10049","name":"赵总直播预告海报","day":1,"time":"17:00","form":"海报","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"17:00"},{"id":"h10052","name":"改变之星海报","day":2,"time":"9:00","form":"海报","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10051","name":"山羊挺身2【女号干货视频】","day":2,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"13:00"},{"id":"h10053","name":"大学生就业视频（长沙陈华）","day":3,"time":"9:00","form":"视频","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10054","name":"退伍兵【官号广告视频】","day":4,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10055","name":"消除拜拜肉【女号干货视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"","status":"c","kind":"edu","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10056","name":"女生采访【女号广告视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"延期未发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10057","name":"肱骨前移练背【官号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-08-17":{"items":[{"id":"h10059","name":"开学季海报九宫格","day":0,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10058","name":"开班表数据更新","day":0,"time":"10:30","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:30"},{"id":"h10060","name":"我的教练是退伍兵【官号广告视频】","day":1,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10061","name":"坐姿划船练背阔【官号干货视频】","day":2,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10062","name":"大学生就业视频（雷杰凯）","day":3,"time":"9:00","form":"视频","owner":"汤子馨","deliver":"","status":"c","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10064","name":"前锯肌【官号干货视频】","day":4,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"新增","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10063","name":"三校区拔河比赛视频（暂定）","day":4,"time":"17:00","form":"视频","owner":"汤子馨","deliver":"","status":"c","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"17:00"},{"id":"h10065","name":"拜拜肉【女号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-08-24":{"items":[{"id":"h10067","name":"练下胸【官号干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10066","name":"开班表数据更新","day":0,"time":"10:30","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:30"},{"id":"h10068","name":"暑期案例推文","day":1,"time":"9:00","form":"推文","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10069","name":"上岗进行时海报","day":2,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10070","name":"左右不对称【张帅干货视频】","day":3,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10071","name":"毕业生晋升海报","day":4,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10072","name":"练中束【官号干货视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10073","name":"胸廓旋转【张帅干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-08-31":{"items":[{"id":"h10075","name":"练手臂【官号干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10074","name":"开班表数据更新","day":0,"time":"10:30","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:30"},{"id":"h10076","name":"山羊挺身【官号干货视频】","day":1,"time":"9:00","form":"推文","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10078","name":"开学季九宫格海报","day":2,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10077","name":"哑铃俯身划船【官号干货视频】","day":2,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"13:00"},{"id":"h10079","name":"训练氛围【官号广告视频】","day":3,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"新增","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10080","name":"大学生广告【官号广告视频】","day":4,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10081","name":"侧平举【官号干货视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10082","name":"广州招聘会现场九宫格图片","day":5,"time":"18:00","form":"图片","owner":"邓乐","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"18:00"},{"id":"h10083","name":"肩后束【官号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"延期未发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"},{"id":"h10084","name":"悬垂举腿【官号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"","status":"c","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-09-07":{"items":[{"id":"h10087","name":"肩后束【官号干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10085","name":"开班表数据更新","day":0,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10086","name":"广州招聘会总结视频","day":0,"time":"16:30","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"16:30"},{"id":"h10088","name":"BTWE宣传九宫格海报","day":1,"time":"9:30","form":"海报","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:30"},{"id":"h10091","name":"线下纠正课推文","day":2,"time":"9:00","form":"推文","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10089","name":"BTWE宣传海报九宫格","day":2,"time":"10:00","form":"海报","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"10:00"},{"id":"h10090","name":"技术比武比赛推文","day":2,"time":"13:00","form":"推文","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"13:00"},{"id":"h10095","name":"教师节海报","day":3,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10092","name":"BTWE宣传视频","day":3,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"10:00"},{"id":"h10093","name":"线下纠正课案例","day":3,"time":"13:00","form":"海报","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"13:00"},{"id":"h10094","name":"教师节活动九宫格照片","day":3,"time":"17:00","form":"图片","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"17:00"},{"id":"h10097","name":"线下纠正课案例","day":4,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10096","name":"BTWE宣传视频","day":4,"time":"13:00","form":"海报","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"13:00"},{"id":"h10099","name":"线下纠正课海报","day":5,"time":"9:00","form":"海报","owner":"夏传锋","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"9:00"},{"id":"h10098","name":"招聘会薪资待遇【官号广告视频】","day":5,"time":"11:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"11:00"},{"id":"h10100","name":"三头才是精髓【官号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"},{"id":"h10101","name":"线下纠正课海报","day":6,"time":"11:00","form":"海报","owner":"夏传锋","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"11:00"}],"pool":[],"log":[]},"2026-09-14":{"items":[{"id":"h10104","name":"开学季九宫格","day":0,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10102","name":"开班表数据更新","day":0,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10103","name":"纠正课海报：案例对比、课程3大模块","day":0,"time":"13:00","form":"海报","owner":"夏传锋","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"13:00"},{"id":"h10107","name":"BTWE宣传海报九宫格","day":1,"time":"9:00","form":"海报","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10105","name":"纠正课海报9宫格","day":1,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"10:00"},{"id":"h10106","name":"单手臂屈伸【官号干货视频】","day":1,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"13:00"},{"id":"h10110","name":"BTWE宣传海报九宫格","day":2,"time":"9:00","form":"海报","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10108","name":"改变之星","day":2,"time":"10:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"10:00"},{"id":"h10109","name":"纠正课直播海报*1张","day":2,"time":"13:00","form":"海报","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"13:00"},{"id":"h10114","name":"BTWE宣传推文","day":3,"time":"9:00","form":"推文","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10111","name":"骨盆旋转【官号干货视频】","day":3,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"13:00"},{"id":"h10112","name":"纠正课直播海报*1张","day":3,"time":"13:00","form":"图片","owner":"佃桂梅","deliver":"","status":"c","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"13:00"},{"id":"h10113","name":"拔河比赛视频","day":3,"time":"17:00","form":"视频","owner":"邓乐","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"17:00"},{"id":"h10115","name":"晋升海报","day":4,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10116","name":"单臂下拉【官号干货视频】","day":5,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10117","name":"校内体能赛官宣推文","day":6,"time":"10:00","form":"推文","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"},{"id":"h10118","name":"开班表数据更新","day":6,"time":"11:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"11:00"},{"id":"h10119","name":"纠正课倒计时海报","day":6,"time":"13:00","form":"海报","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"13:00"},{"id":"h10120","name":"拔河比赛视频","day":6,"time":"17:00","form":"视频","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"17:00"}],"pool":[],"log":[]},"2026-09-21":{"items":[{"id":"h10122","name":"上岗进行时健萌篇","day":0,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10121","name":"卧推一高一低【张帅干货视频】","day":0,"time":"10:00","form":"视频","owner":"邓乐","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10124","name":"纠正课直播切片1","day":1,"time":"9:00","form":"视频","owner":"夏传锋","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10123","name":"健身小技巧【官号干货视频】","day":1,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"13:00"},{"id":"h10127","name":"纠正课直播切片2","day":2,"time":"9:00","form":"视频","owner":"夏传锋","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10125","name":"有氧增肌【官号干货视频】","day":2,"time":"11:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"11:00"},{"id":"h10126","name":"体德百人团海报宣发","day":2,"time":"15:00","form":"海报","owner":"邓乐","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"15:00"},{"id":"h10129","name":"开学季海报","day":3,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"","status":"c","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10128","name":"纠正课直播切片3","day":3,"time":"10:00","form":"视频","owner":"夏传锋","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"10:00"},{"id":"h10130","name":"中秋节日海报","day":4,"time":"10:00","form":"海报","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"10:00"},{"id":"h10131","name":"百人团备赛计划海报","day":5,"time":"10:00","form":"海报","owner":"邓乐","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10132","name":"双杠臂屈伸练下胸【官号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-09-28":{"items":[{"id":"h10135","name":"y举练肩【官号干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10133","name":"开班表数据更新","day":0,"time":"10:30","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:30"},{"id":"h10134","name":"BTWE百人团推文","day":0,"time":"14:30","form":"推文","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"14:30"},{"id":"h10137","name":"开学季海报","day":1,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10136","name":"翼状肩胛【女号干货视频】","day":1,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"10:00"},{"id":"h10140","name":"百人团名额有限海报1","day":2,"time":"9:00","form":"海报","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10138","name":"含胸直臂下压【官号干货视频】","day":2,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"10:00"},{"id":"h10139","name":"线下纠正课售罄海报（暂定）","day":2,"time":"19:00","form":"海报","owner":"夏传锋","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"19:00"},{"id":"h10141","name":"国庆海报","day":3,"time":"10:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"10:00"},{"id":"h10142","name":"百人团名额有限海报2","day":4,"time":"10:00","form":"海报","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"10:00"},{"id":"h10143","name":"BTWE加速小技巧【官方干货视频】","day":4,"time":"11:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"11:00"},{"id":"h10144","name":"百人团名额有限海报3","day":5,"time":"10:00","form":"海报","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10145","name":"百人团名额有限海报4","day":6,"time":"10:00","form":"海报","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-10-05":{"items":[{"id":"h10146","name":"肱骨前移【官号干货视频】","day":0,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10147","name":"绳索后踢腿【女号干货视频】","day":1,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"10:00"},{"id":"h10148","name":"斜方肌【官号干货视频】","day":2,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"10:00"},{"id":"h10149","name":"BTWE售票倒计时海报","day":2,"time":"11:00","form":"海报","owner":"佃桂梅","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"11:00"},{"id":"h10150","name":"成都官宣视频","day":3,"time":"10:00","form":"视频","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"10:00"},{"id":"h10151","name":"开班表数据更新","day":3,"time":"13:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"13:00"},{"id":"h10152","name":"身材变化（薄肌变猛男）【官号广告视频】","day":3,"time":"15:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"15:00"},{"id":"h10153","name":"身材变化（身材打分）【官号广告视频】","day":4,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10154","name":"百人团动员视频","day":5,"time":"18:00","form":"视频","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"18:00"}],"pool":[],"log":[]},"2026-10-12":{"items":[{"id":"h10156","name":"成都校区官宣推文","day":1,"time":"9:00","form":"推文","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10155","name":"开班表数据更新","day":1,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"10:00"},{"id":"h10159","name":"圆肩驼背【官号干货视频】","day":2,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10157","name":"成都环境视频【眉山天锦】","day":2,"time":"10:00","form":"视频","owner":"汤子馨","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"10:00"},{"id":"h10158","name":"BTWE宣传推文","day":2,"time":"15:00","form":"推文","owner":"佃桂梅","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"15:00"},{"id":"h10161","name":"人生第一赛报名海报","day":3,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10160","name":"BTWE宣传视频","day":3,"time":"17:00","form":"视频","owner":"佃桂梅","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"17:00"},{"id":"h10162","name":"长沙国职喜报","day":4,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10163","name":"健身房器械使用大全【官号干货视频】","day":4,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"新增","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10164","name":"练背带练【官号干货视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-10-19":{"items":[{"id":"h10165","name":"成都校区首期权益海报","day":0,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10167","name":"四校区开班数据更新","day":1,"time":"9:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10166","name":"卧推心法【官号干货视频】","day":1,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"13:00"},{"id":"h10168","name":"训练计划【官号干货视频】","day":2,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10170","name":"成都校区就业分析推文【体德健闻】","day":3,"time":"9:00","form":"推文","owner":"邓乐","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10169","name":"深圳做教练月入多少【官号广告视频】","day":3,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"13:00"},{"id":"h10173","name":"T杠划船练背【官号干货视频】","day":4,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10171","name":"身材变化【官号广告视频】","day":4,"time":"11:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"11:00"},{"id":"h10172","name":"长沙校区国职喜报","day":4,"time":"18:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"18:00"},{"id":"h10174","name":"BTWE宣传素材【3条】","day":5,"time":"9:00","form":"视频","owner":"谢钊烽","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"9:00"},{"id":"h10175","name":"广州纠正课第一天宣传图片","day":5,"time":"18:00","form":"海报","owner":"陈崇斌","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"18:00"},{"id":"h10176","name":"BTWE宣传素材【6条】","day":6,"time":"9:00","form":"视频","owner":"谢钊烽","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"9:00"},{"id":"h10177","name":"广州纠正课第二天宣传图片","day":6,"time":"18:00","form":"海报","owner":"陈崇斌","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"18:00"}],"pool":[],"log":[]},"2026-10-26":{"items":[{"id":"h10178","name":"四校区开班数据更新","day":0,"time":"10:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10179","name":"成都校区宣传视频","day":0,"time":"11:30","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"11:30"},{"id":"h10180","name":"优秀毕业生宣传海报","day":0,"time":"13:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"13:00"},{"id":"h10181","name":"纠正课结课照片","day":1,"time":"18:00","form":"图片","owner":"陈崇斌","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"18:00"},{"id":"h10183","name":"成都售罄加开海报","day":2,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10182","name":"开学季海报","day":2,"time":"11:00","form":"海报","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"11:00"},{"id":"h10186","name":"健萌综训馆推文","day":3,"time":"9:00","form":"推文","owner":"佃桂梅","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10184","name":"纠正课广州站视频","day":3,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"10:00"},{"id":"h10185","name":"南京百人团混剪视频","day":3,"time":"17:00","form":"视频","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"17:00"},{"id":"h10189","name":"健闻西南就业推文","day":4,"time":"9:00","form":"推文","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10187","name":"改变之星海报","day":4,"time":"10:00","form":"海报","owner":"邓乐","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"10:00"},{"id":"h10188","name":"坐姿划船【官号干货视频】","day":4,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"13:00"},{"id":"h10190","name":"成都教练收入【广告视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10191","name":"长沙纠正课宣传素材","day":6,"time":"10:00","form":"待定","owner":"陈崇斌","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-11-02":{"items":[{"id":"h10195","name":"练下背【官号干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10192","name":"毕业生就业海报","day":0,"time":"10:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10193","name":"四校区开班数据更新","day":0,"time":"13:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"13:00"},{"id":"h10194","name":"纠正课长沙结课总结九宫格","day":0,"time":"18:00","form":"图片","owner":"夏传锋","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"18:00"},{"id":"h10197","name":"成都健身房缺教练吗？【官号广告视频】","day":1,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10196","name":"练背沉肩【女号干货视频】","day":1,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"13:00"},{"id":"h10198","name":"成都优惠信息宣传视频","day":2,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"10:00"},{"id":"h10199","name":"卧推【官号干货视频】","day":3,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10200","name":"划船【女号干货视频】","day":4,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"10:00"},{"id":"h10201","name":"499线上课优惠活动海报","day":4,"time":"17:00","form":"海报","owner":"佃桂梅","deliver":"新增","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"17:00"},{"id":"h10202","name":"纠正课南京站九宫格","day":5,"time":"10:00","form":"图片","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10203","name":"冬季大促推文","day":6,"time":"10:00","form":"推文","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"},{"id":"h10204","name":"纠正课南京站九宫格","day":6,"time":"10:00","form":"图片","owner":"汤子馨","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-11-09":{"items":[{"id":"h10207","name":"学员身材变化【官号广告视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10205","name":"四校区开班数据更新","day":0,"time":"10:30","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:30"},{"id":"h10206","name":"纠正课南京站九宫格","day":0,"time":"18:00","form":"图片","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"18:00"},{"id":"h10208","name":"女生直角肩【女号干货视频】","day":1,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10210","name":"体德健闻推文《女孩90天》","day":2,"time":"9:00","form":"推文","owner":"刘宇晴","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10209","name":"沉肩【官号干货视频】","day":2,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"13:00"},{"id":"h10212","name":"西南西北毕业生案例海报","day":3,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10211","name":"讲透侧平举【官号干货视频】","day":3,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"13:00"},{"id":"h10214","name":"人生第一赛推文","day":4,"time":"9:00","form":"推文","owner":"曹洁荟","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10213","name":"身材变化群像【官号广告视频】","day":4,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"13:00"},{"id":"h10215","name":"成都首期班早鸟倒计时5天海报","day":5,"time":"10:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10216","name":"健身热点视频【官号广告视频】","day":5,"time":"17:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"17:00"},{"id":"h10217","name":"四川毕业生案例视频","day":6,"time":"10:00","form":"视频","owner":"陈圣钦","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-11-16":{"items":[{"id":"h10220","name":"西南西北毕业生案例海报","day":0,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10218","name":"成都首期班早鸟倒计时3天海报","day":0,"time":"10:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"10:00"},{"id":"h10219","name":"四校区开班数据更新","day":0,"time":"13:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"13:00"},{"id":"h10222","name":"成都毕业生案例视频1【官号视频】","day":1,"time":"9:00","form":"视频","owner":"陈圣钦","deliver":"不在私域发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10221","name":"高位下拉练背【官号干货视频】","day":1,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"13:00"},{"id":"h10225","name":"成都毕业生案例视频2【官号视频】","day":2,"time":"9:00","form":"视频","owner":"陈圣钦","deliver":"不在私域发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10223","name":"成都早鸟倒计时1天海报","day":2,"time":"10:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"10:00"},{"id":"h10224","name":"健身人饮料避雷【官号干货视频】","day":2,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"13:00"},{"id":"h10227","name":"冬季大促活动海报","day":3,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h10226","name":"毕业生任省心真实收入【官号广告视频】","day":3,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"13:00"},{"id":"h10229","name":"成都开业预热海报","day":4,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10228","name":"人生第一赛备赛营课程表","day":4,"time":"13:00","form":"海报","owner":"曹洁荟","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"13:00"},{"id":"h10230","name":"chinafit展会照片九宫格","day":5,"time":"10:00","form":"图片","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h10231","name":"四种卧推【官号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-11-23":{"items":[{"id":"h10233","name":"单臂下拉练背【官号干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h10232","name":"四校区开班数据更新","day":0,"time":"13:00","form":"图片","owner":"佃桂梅","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"13:00"},{"id":"h10236","name":"热身【官号干货视频】","day":1,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h10234","name":"纠正课官宣海报","day":1,"time":"10:00","form":"海报","owner":"夏传锋","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"10:00"},{"id":"h10235","name":"身材变化群像【官号广告视频】","day":1,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"13:00"},{"id":"h10238","name":"上岗进行时-健萌篇","day":2,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h10237","name":"练胸挺胸【官号干货视频】","day":2,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"13:00"},{"id":"h10239","name":"纠正课视频【官号广告视频】","day":3,"time":"10:00","form":"视频","owner":"曹洁荟","deliver":"新增","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"10:00"},{"id":"h10240","name":"纠正课案例推文","day":3,"time":"10:00","form":"推文","owner":"曹洁荟","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"10:00"},{"id":"h10243","name":"ACSM次条推文","day":4,"time":"9:00","form":"推文","owner":"曹洁荟","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h10241","name":"成都开业预热海报","day":4,"time":"10:00","form":"海报","owner":"汤子馨","deliver":"延期未发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"10:00"},{"id":"h10242","name":"练肩三个动作【官号干货视频】","day":4,"time":"13:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"13:00"},{"id":"h10244","name":"健身变美【女号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]},"2026-11-30":{"items":[{"id":"h12001","name":"练下胸【官号干货视频】","day":0,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"9:00"},{"id":"h12002","name":"成都开业预热海报","day":0,"time":"13:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":0,"targetTime":"13:00"},{"id":"h12003","name":"四校区开班数据","day":1,"time":"9:00","form":"海报","owner":"汤子馨","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"9:00"},{"id":"h12004","name":"开学季海报","day":1,"time":"10:00","form":"海报","owner":"曹洁荟","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"10:00"},{"id":"h12005","name":"纠正课案例推文","day":1,"time":"15:00","form":"推文","owner":"曹洁荟","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":1,"targetTime":"15:00"},{"id":"h12006","name":"引体向上【官号干货视频】","day":2,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"9:00"},{"id":"h12007","name":"纠正课九宫格海报","day":2,"time":"11:00","form":"图片","owner":"曹洁荟","deliver":"已发","status":"s","kind":"none","cat":"b","deliverMarked":true,"targetDay":2,"targetTime":"11:00"},{"id":"h12008","name":"健身技巧【官号干货视频】","day":3,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":3,"targetTime":"9:00"},{"id":"h12009","name":"学生身材变化【官号广告视频】","day":4,"time":"9:00","form":"视频","owner":"佃桂梅","deliver":"新增","status":"s","kind":"ad","cat":"b","deliverMarked":true,"targetDay":4,"targetTime":"9:00"},{"id":"h12010","name":"练肩技巧【官号干货视频】","day":5,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":5,"targetTime":"10:00"},{"id":"h12011","name":"直腿硬拉【女号干货视频】","day":6,"time":"10:00","form":"视频","owner":"佃桂梅","deliver":"已发","status":"s","kind":"edu","cat":"b","deliverMarked":true,"targetDay":6,"targetTime":"10:00"}],"pool":[],"log":[]}};
+let PEOPLE=['佃桂梅','汤子馨','曹洁荟','夏传锋','陈圣钦'];
+/* 姓氏自动补全：只写「曹」「陈」「佃」等单字姓氏时，自动匹配人员名单里的全名 */
+const BASE_NAMES=['佃桂梅','汤子馨','曹洁荟','夏传锋','陈圣钦'];
+function expandName(s){
+  s=String(s||'').trim();if(!s||s.length>1)return s;
+  const pool=new Set(BASE_NAMES);PEOPLE.forEach(p=>{if(p&&p.length>1)pool.add(p)});
+  const cands=[...pool].filter(p=>p.charAt(0)===s);
+  return cands.length===1?cands[0]:s;
+}
+function normalizeNames(){
+  const before=JSON.stringify(PEOPLE);
+  PEOPLE=PEOPLE.map(expandName).filter((p,i,a)=>p&&a.indexOf(p)===i);
+  S.items.forEach(i=>{if(i.owner)i.owner=expandName(i.owner)});
+  S.pool.forEach(i=>{if(i.owner)i.owner=expandName(i.owner)});
+  return before!==JSON.stringify(PEOPLE);
+}
+/* 历史存档：把金山文档过往排期作为内置底稿；用户自己存过的周优先 */
+function mergeHistory(){
+  let added=0;
+  for(const k of Object.keys(HISTORY_ARCHIVES)){
+    if(!ARCHIVES[k]){ARCHIVES[k]=JSON.parse(JSON.stringify(HISTORY_ARCHIVES[k]));added++}
+  }
+  /* 过往数据默认已发：历史周里正常项分发情况留空的，补「已发」；已填状态与取消项不动 */
+  for(const k of Object.keys(ARCHIVES)){
+    const a=ARCHIVES[k];if(!a||!Array.isArray(a.items))continue;
+    for(const it of a.items){
+      if(it.status==='s' && !it.deliver){it.deliver='已发';it.deliverMarked=true}
+    }
+  }
+  return added;
+}
+let undoStack=[],seq=0,poolWarn=new Set();
+const $=id=>document.getElementById(id);
+
+/* ===== 云端协作（多设备共享 / 管理员编辑 / 访客只读） =====
+   数据存云端共享表 pyq_schedule；写入走服务端函数 pyq_save(user,pass,state)，
+   密码在服务端校验（pyq_auth 存 md5），网页代码里不含明文密码。 */
+const CLOUD_PUB={
+  endpoint:'https://pyq-schedule.app.workbuddy.host',
+  oauthRelayBaseUrl:'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
+  publishableKey:'wbpk_Q5OT44ceSGes0JRxXZRRVV_QguDaEmzzZ9khIEUh5sxBiHPSVXWzmpR'
+};
+const CS={cloud:null,ready:false,admin:false,user:'',pass:'',remoteAt:null,remoteSig:'',timer:null,pushing:false,lastPush:0};
+function cloudInit(){
+  try{
+    if(!window.WorkBuddyCloud||typeof WorkBuddyCloud.createWorkBuddyCloud!=='function')return;
+    CS.cloud=WorkBuddyCloud.createWorkBuddyCloud(CLOUD_PUB);CS.ready=true;
+  }catch(e){CS.ready=false}
+}
+/* 打包/还原：把本地状态序列化为云端 state */
+function packState(){return{
+  items:S.items,pool:S.pool,log:S.log,week:S.week,
+  archives:ARCHIVES,
+  people:PEOPLE,brand:$('brandInput').value,flow:$('flowInput').value,
+  weekStart:WEEKBASE.getTime(),seq:seq,timeRuleV2:S.timeRuleV2===true,
+  restoredManual:S.restoredManual===true,autoDeliver:S.autoDeliver!==false
+}}
+function sigOf(o){try{return JSON.stringify(o)}catch(e){return ''}}
+/* 从云端读取共享状态；返回 {state,updated_at} 或 null */
+async function cloudPull(){
+  if(!CS.ready)return null;
+  try{
+    const {data,error}=await CS.cloud.database.from('pyq_schedule').select('state,updated_at').eq('id',1).maybeSingle();
+    if(error||!data)return null;
+    return data;
+  }catch(e){return null}
+}
+/* 把云端 state 应用到本地并重新渲染（保留管理员会话） */
+function applyRemoteState(st){
+  if(!st||!Array.isArray(st.items))return false;
+  CS.applying=true;
+  try{
+    S={items:st.items,pool:st.pool||[],log:st.log||[],week:st.week||4,restoredManual:st.restoredManual===true,autoDeliver:st.autoDeliver!==false};
+    ARCHIVES=(st.archives&&typeof st.archives==='object'&&!Array.isArray(st.archives))?st.archives:{};
+    mergeHistory();
+    if(Array.isArray(st.people)&&st.people.length)PEOPLE=st.people;
+    seq=st.seq||0;$('brandInput').value=st.brand||'';$('flowInput').value=st.flow||'';
+    const wd=new Date(st.weekStart);if(!isNaN(wd)){WEEKBASE=wd;setWeekInput()}
+    S.timeRuleV2=true;
+    refreshWeekChrome();renderPeople();render();
+  }finally{CS.applying=false}
+  return true;
+}
+/* 管理员保存：写云端（服务端校验密码），失败给出明确提示 */
+async function cloudPush(){
+  if(!CS.ready||!CS.admin||CS.pushing)return false;
+  CS.pushing=true;
+  try{
+    const st=packState();
+    const {data,error}=await CS.cloud.database.rpc('pyq_save',{u:CS.user,p:CS.pass,s:st});
+    const ok=!error&&data===true;
+    if(ok){
+      CS.lastPush=Date.now();setSyncDot(true);
+      // 用云端回读结果对齐签名，避免字段顺序差异导致误判为他人改动
+      const r=await cloudPull();if(r)CS.remoteSig=sigOf(r.state);
+    }
+    else toast('云端保存失败，请重新登录管理员',true);
+    return ok;
+  }catch(e){toast('云端连接失败，改动暂存在本机',true);return false}
+  finally{CS.pushing=false}
+}
+function schedulePush(){
+  if(!CS.admin||!CS.ready)return;
+  clearTimeout(CS._pushTm);
+  CS._pushTm=setTimeout(()=>{CS._pushTm=null;cloudPush()},400);
+}
+/* 轮询：检测云端更新，非管理员自动套用；管理员遇到他人改动则提示 */
+async function cloudPoll(){
+  const r=await cloudPull();if(!r)return;
+  const sig=sigOf(r.state);
+  if(sig===CS.remoteSig)return;
+  if(!CS.remoteSig){CS.remoteSig=sig;CS.remoteAt=r.updated_at;applyRemoteState(r.state);setSyncDot(true);return}
+  if(!CS.admin){CS.remoteSig=sig;CS.remoteAt=r.updated_at;applyRemoteState(r.state);setSyncDot(true);toast('排期已更新（来自其他设备）')}
+  else if(!CS._pushTm&&Date.now()-CS.lastPush>1500){ // 有未上报的本地改动时不覆盖
+    CS.remoteSig=sig;CS.remoteAt=r.updated_at;applyRemoteState(r.state);toast('已同步其他管理员的修改')
+  }
+}
+function setSyncDot(live){const d=$('syncDot');if(d)d.className='sync-dot'+(live?' live':'')}
+/* 管理员登录 UI */
+function openLogin(){$('loginMask').className='modal-mask show';setTimeout(()=>$('loginUser').focus(),50)}
+function closeLogin(){$('loginMask').className='modal-mask';$('loginPass').value=''}
+async function submitLogin(){
+  const u=$('loginUser').value.trim(),p=$('loginPass').value;
+  if(!u||!p){toast('请输入账号和密码',true);return}
+  if(!CS.ready){toast('云端未连接，请稍后重试',true);return}
+  try{
+    const {data,error}=await CS.cloud.database.rpc('pyq_login',{u:u,p:p});
+    if(error||data!==true){toast('账号或密码错误',true);return}
+    CS.admin=true;CS.user=u;CS.pass=p;
+    try{sessionStorage.setItem('pyq_admin_session',JSON.stringify({u:u,p:p}))}catch(e){}
+    // 首次登录：把本机现有排期上报为云端初始数据（若云端仍为空）
+    const r=await cloudPull();
+    if(r&&(!r.state||!Array.isArray(r.state.items)||r.state.items.length===0)&&S.items.length){await cloudPush()}
+    else if(r&&Array.isArray(r.state.items)){applyRemoteState(r.state)}
+    closeLogin();applyAuthUI();toast('管理员已登录，可以编辑排期');
+    autoMarkDelivered(); // 登录后有写权限，立即补标已到点的条目
+  }catch(e){toast('登录失败，请稍后重试',true)}
+}
+function logoutAdmin(){
+  CS.admin=false;CS.user='';CS.pass='';
+  try{sessionStorage.removeItem('pyq_admin_session')}catch(e){}
+  applyAuthUI();toast('已退出管理员，当前为访客只读');
+}
+function applyAuthUI(){
+  document.body.className=CS.admin?'':'readonly';
+  const badge=$('authBadge'),btn=$('authBtn');
+  if(CS.admin){badge.textContent='管理员 · 可编辑';badge.className='auth-badge admin';btn.textContent='退出登录';btn.onclick=logoutAdmin}
+  else{badge.textContent='访客 · 只读';badge.className='auth-badge guest';btn.textContent='管理员登录';btn.onclick=openLogin}
+  if(typeof render==='function'&&$('sched'))render(); // 权限切换后立即刷新编辑能力
+}
+
+const uid=()=>'i'+(++seq);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dayOpts=(sel)=>DAYS.map((d,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+d+'</option>').join('');
+const slotOpts=(sel)=>SLOTS.map(s=>'<option'+(s===sel?' selected':'')+'>'+s+'</option>').join('');
+const peopleOpts=(sel)=>{let a=PEOPLE.slice();if(sel&&a.indexOf(sel)<0)a.unshift(sel);
+  return '<option value=""'+(sel?'':' selected')+'>未填写</option>'+a.map(p=>'<option value="'+esc(p)+'"'+(p===sel?' selected':'')+'>'+esc(p)+'</option>').join('')};
+const formOpts=(sel)=>{const a=FORMS.slice();if(sel&&a.indexOf(sel)<0)a.unshift(sel);
+  return a.map(f=>'<option value="'+esc(f)+'"'+(f===sel?' selected':'')+'>'+esc(f)+'</option>').join('')};
+
+function mk(name,cat,kind,form,day,owner,deliver){return{id:uid(),name,cat,kind,form,day,owner:owner||'',deliver:deliver||'',status:'s'}}
+function data4(){
+  const items=[
+    mk('单臂下拉练背【官号干货视频】','v','edu','视频',0,'佃桂梅','已发'),
+    mk('四校区开班数据更新','b','none','图片',0,'佃桂梅','已发'),
+    mk('热身【官号干货视频】','v','edu','视频',1,'佃桂梅',''),
+    mk('纠正课官宣海报','b','ad','海报',1,'夏传锋',''),
+    mk('身材变化群像【官号广告视频】','v','ad','视频',1,'佃桂梅',''),
+    mk('上岗进行时-健萌篇','b','none','海报',2,'汤子馨',''),
+    mk('练胸挺胸【官号干货视频】','v','edu','视频',2,'佃桂梅','已发'),
+    mk('纠正课案例推文','b','edu','推文',3,'曹洁荟',''),
+    mk('ACSM次条推文','b','edu','推文',4,'曹洁荟',''),
+    mk('成都开业预热海报','b','ad','海报',4,'汤子馨',''),
+    mk('练肩三个动作【官号干货视频】','v','edu','视频',4,'佃桂梅',''),
+    mk('健身变美【女号干货视频】','v','edu','视频',5,'佃桂梅','')
+  ];
+  const ts=['9:00','13:00','9:00','10:00','13:00','9:00','13:00','10:00','9:00','10:00','13:00','10:00'];
+  items.forEach((it,i)=>{it.time=ts[i]});
+  const pool=[
+    {...mk('练下胸【官号干货视频】','v','edu','视频',1,'佃桂梅'),status:'p'},
+    {...mk('引体向上【官号干货视频】','v','edu','视频',3,'佃桂梅'),status:'p'},
+    {...mk('健身技巧【官号干货视频】','v','edu','视频',4,'佃桂梅'),status:'p'},
+    {...mk('练肩技巧【官号干货视频】','v','edu','视频',5,'佃桂梅'),status:'p'},
+    {...mk('深圳教练张嘉俊【广告视频】','v','ad','视频',6,'佃桂梅'),status:'p'}
+  ];
+  return{items,pool,week:4};
+}
+function data3(){
+  const items=[
+    mk('西南西北毕业生案例海报','b','ad','海报',0,'汤子馨','已发'),
+    mk('成都首期班早鸟倒计时3天海报','b','ad','海报',0,'汤子馨','已发'),
+    mk('四校区开班数据更新','b','none','图片',0,'佃桂梅','已发'),
+    mk('成都毕业生案例视频1【官号视频】','b','ad','视频',1,'陈圣钦','不在私域发'),
+    mk('高位下拉练背【官号干货视频】','v','edu','视频',1,'佃桂梅','已发'),
+    mk('成都毕业生案例视频2【官号视频】','b','ad','视频',2,'陈圣钦','不在私域发'),
+    mk('成都早鸟倒计时1天海报','b','ad','海报',2,'汤子馨','已发'),
+    mk('健身人饮料避雷【官号干货视频】','v','edu','视频',2,'佃桂梅','已发'),
+    mk('冬季大促活动海报','b','ad','海报',3,'汤子馨','已发'),
+    mk('毕业生任省心真实收入【官号广告视频】','v','ad','视频',3,'佃桂梅','已发'),
+    mk('成都开业预热海报','b','ad','海报',4,'汤子馨','延期未发'),
+    mk('人生第一赛备赛营课程表','b','edu','海报',4,'曹洁荟','已发'),
+    mk('chinafit展会照片九宫格','b','none','图片',5,'汤子馨','已发'),
+    mk('四种卧推【官号干货视频】','v','edu','视频',6,'佃桂梅','已发')
+  ];
+  const ts=['9:00','10:00','13:00','9:00','13:00','9:00','10:00','13:00','9:00','13:00','9:00','10:00','10:00','10:00'];
+  items.forEach((it,i)=>{it.time=ts[i]});
+  const pool=[
+    {...mk('单臂下拉练背【干货视频】','v','edu','视频',2,'佃桂梅'),status:'p'},
+    {...mk('身材变化群像【广告视频】','v','ad','视频',3,'佃桂梅'),status:'p'},
+    {...mk('热身【干货视频】','v','edu','视频',4,'佃桂梅'),status:'p'},
+    {...mk('练胸挺胸【干货视频】','v','edu','视频',5,'佃桂梅'),status:'p'},
+    {...mk('练肩三个动作【干货视频】','v','edu','视频',6,'佃桂梅'),status:'p'}
+  ];
+  return{items,pool,week:3};
+}
+
+/* ===== 文本解析 ===== */
+/* 从内容开头剥出时间点：周一11点／周二14:00／周三20:00 → {time,rest}；无时间则 time=null */
+function takeTime(s){
+  s=String(s||'').trim();
+  let m=s.match(/^(\d{1,2})\s*[:：]\s*(\d{2})\s*(.*)$/);
+  if(m)return{time:pad2(+m[1])+':'+m[2],rest:m[3].trim()};
+  m=s.match(/^(\d{1,2})\s*点(半|\d{1,2}分?)?\s*(.*)$/);
+  if(m){let mi='00';if(m[2]==='半')mi='30';else if(m[2])mi=pad2(parseInt(m[2],10));return{time:pad2(+m[1])+':'+mi,rest:m[3].trim()}}
+  return{time:null,rest:s};
+}
+function guessForm(s){
+  if(/链接/.test(s))return '链接';
+  if(/直播/.test(s))return '直播';
+  if(/推文|文章|次条/.test(s))return '推文';
+  if(/图片|九宫格|数据更新|照片/.test(s))return '图片';
+  if(/视频/.test(s))return '视频';
+  if(/海报/.test(s))return '海报';
+  return '海报';
+}
+function parseBrand(txt){
+  const out=[];
+  String(txt||'').split(/\n+/).forEach(line=>{
+    line=line.trim();if(!line)return;
+    const m=line.match(DAYRE);if(!m)return;
+    const d=DAYIDX[m[1]],tt=takeTime(m[2]);
+    tt.rest.split(/[、,，;；]/).forEach(seg=>{
+      seg=seg.trim();if(!seg)return;
+      let owner='';
+      const om=seg.match(/[（(]([^）)]+)[）)]\s*$/);
+      if(om){owner=expandName(om[1].trim());seg=seg.replace(/[（(][^）)]+[）)]\s*$/,'').trim()}
+      out.push({name:seg,cat:'b',kind:'none',form:guessForm(seg),day:d,owner:owner||'',time:tt.time});
+    });
+  });
+  return out;
+}
+/* 把「练下胸【干货视频】」按账号改写为「练下胸【官号干货视频】」；已带账号则不重复加 */
+function withAccount(seg,account){
+  return seg.replace(/【([^】]*)】/g,(_,inner)=>{
+    if(/号/.test(inner))return '【'+inner+'】'; // 已带账号，原样保留
+    return '【'+account+inner+'】';
+  });
+}
+function parseFlow(txt){
+  const out=[];let account='官号';
+  String(txt||'').split(/\n+/).forEach(line=>{
+    line=line.trim();if(!line)return;
+    if(/^[\u4e00-\u9fa5A-Za-z0-9]+号$/.test(line)){account=line;return}
+    const m=line.match(DAYRE);if(!m)return;
+    const d=DAYIDX[m[1]],tt=takeTime(m[2]);let seg=tt.rest.trim();
+    let kind=seg.indexOf('广告')>=0?'ad':'edu';
+    const am=seg.match(/【([^】]*)】/);
+    if(am){
+      const inner=am[1];
+      const inAcct=inner.match(/([\u4e00-\u9fa5A-Za-z0-9]+号)/);
+      if(inAcct){account=inAcct[1]}
+      else seg=withAccount(seg,account); // 自动补账号，不用手调
+    }else if(/干货|广告/.test(seg)){
+      seg=seg.replace(/(干货|广告)(视频)?/,'【'+account+'$1$2】');
+    }
+    let owner=''; // 未写负责人则留空，由用户自己填，不默认任何人
+    const om=seg.match(/[（(]([^）)]+)[）)]\s*$/);
+    if(om){owner=expandName(om[1].trim())}
+    out.push({name:seg,cat:'v',kind,form:'视频',day:d,owner,account,time:tt.time});
+  });
+  return out;
+}
+
+/* ===== 排期引擎 ===== */
+function act(d){return S.items.filter(i=>i.day===d&&i.status==='s')}
+function dayCount(d){return act(d).length}
+function eduCount(d){return act(d).filter(i=>i.cat==='v'&&i.kind==='edu').length}
+function vidCount(d){return act(d).filter(i=>i.cat==='v').length}
+/* 时间偏好：工作日 1条→9:00，2条→9:00+13:00，3条→9:00+10:00+13:00；周末优先10:00 */
+const LATE_SLOTS=['11:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','20:30'];
+function prefSlots(d,n){
+  if(d>=5)return ['10:00','13:00','9:00'].concat(LATE_SLOTS).slice(0,Math.max(n,1));
+  if(n<=1)return ['9:00'].concat(LATE_SLOTS);
+  if(n===2)return ['9:00','13:00'].concat(LATE_SLOTS);
+  return ['9:00','10:00','13:00'].concat(LATE_SLOTS);
+}
+function pickTime(d,n){
+  const used=act(d).map(i=>SLOT_MIN(i.time));
+  const pref=prefSlots(d,n==null?dayCount(d)+1:n);
+  for(const s of pref){const m=SLOT_MIN(s);if(used.every(u=>Math.abs(u-m)>=60))return s}
+  return null;
+}
+function canPlace(d,cat,kind,time){
+  if(dayCount(d)>=3)return false;
+  if(cat==='v'){
+    if(kind==='edu'&&eduCount(d)>=1)return false;
+    if(d>=5&&vidCount(d)>=1)return false;
+  }
+  if(time&&SLOTS.indexOf(time)>=0){
+    const m=SLOT_MIN(time);
+    if(act(d).every(i=>Math.abs(SLOT_MIN(i.time)-m)>=60))return true; // 指定时间可用
+  }
+  return pickTime(d,dayCount(d)+1)!==null;
+}
+function placeOne(p){
+  for(let d=p.day;d<7;d++){
+    if(canPlace(d,p.cat,p.kind,p.time)){
+      let t=p.time;
+      if(!t||SLOTS.indexOf(t)<0||act(d).some(i=>Math.abs(SLOT_MIN(i.time)-SLOT_MIN(t))<60))t=pickTime(d,dayCount(d)+1);
+      const it={...p,id:uid(),day:d,time:t,status:'s'};
+      S.items.push(it);return it;
+    }
+  }
+  return null;
+}
+function doSchedule(record){
+  const brand=parseBrand($('brandInput').value);
+  const flow=parseFlow($('flowInput').value);
+  const all=brand.concat(flow);
+  if(!all.length){toast('两个填报框里没有识别到内容，请检查格式（如「周一11点：内容」或「周一：内容」），原有排期未改动',true);return}
+  if(record)snapshot();
+  // 增量：保留表格已排内容与待排内容，只加入填报里的新内容（按名称去重）
+  const exist=new Set(S.items.map(i=>i.name).concat(S.pool.map(p=>p.name)));
+  let ok=0,newPool=0,skip=0;
+  all.forEach(p=>{
+    if(exist.has(p.name)){skip++;return}
+    exist.add(p.name);
+    if(p.owner&&PEOPLE.indexOf(p.owner)<0)PEOPLE.push(expandName(p.owner));
+    const it=placeOne(p);
+    if(it){ok++;addLog('识别并排入「'+p.name+'」→ '+DAYS[it.day]+' '+(it.time||''))}
+    else{S.pool.push({...p,status:'p'});newPool++}
+  });
+  addLog('识别并排期：填报'+all.length+'条 → 新排'+ok+'条，新增待排'+newPool+'条，重复跳过'+skip+'条（原有排期保留）');
+  renderPeople();render();
+  if(record)toast('识别完成：新排'+ok+'条，待排'+newPool+'条，跳过重复'+skip+'条；原有排期已保留');
+}
+function autoSchedule(){doSchedule(true)}
+/* 按新时间规则重排：只改有效项的时间，日期/内容/人员不动；取消项原位不动但避开其档位 */
+function normalizeTimes(silent){
+  snapshot();let changed=0;
+  for(let d=0;d<7;d++){
+    const active=act(d).slice().sort((a,b)=>SLOT_MIN(a.time)-SLOT_MIN(b.time));
+    const busy=act(d).filter(x=>x.status==='c').map(x=>SLOT_MIN(x.time));
+    const pref=prefSlots(d,active.length),assigned=[];
+    for(const it of active){
+      let target=null;
+      for(const s of pref.concat(SLOTS)){
+        const m=SLOT_MIN(s);
+        if(assigned.concat(busy).every(u=>Math.abs(u-m)>=60)){target=s;break}
+      }
+      if(target){assigned.push(SLOT_MIN(target));if(it.time!==target){it.time=target;changed++}}
+    }
+  }
+  if(!changed){undoStack.pop();$('undoBtn').disabled=!undoStack.length;if(!silent)toast('当前排期已符合时间偏好规则');return}
+  addLog('按新时间规则重排：工作日2条=9:00/13:00、3条=9:00/10:00/13:00，周末优先10:00；共调整'+changed+'条时间');
+  render();if(!silent)toast('已按新规则调整 '+changed+' 条时间（可撤回）');
+}
+/* 增量导入：保留已排内容，只把新内容加入；本周排满的视频直接进待排 */
+function importMore(){
+  const brand=parseBrand($('brandInput').value),flow=parseFlow($('flowInput').value);
+  const all=brand.concat(flow);
+  if(!all.length){toast('两个填报框里没有可识别的内容',true);return}
+  snapshot();
+  const exist=new Set(S.items.map(i=>i.name).concat(S.pool.map(p=>p.name)));
+  let add=0,placed=0,pooled=0;
+  all.forEach(p=>{
+    if(exist.has(p.name))return; // 已存在（已排或待排）不重复导入
+    exist.add(p.name);add++;
+    if(p.owner&&PEOPLE.indexOf(p.owner)<0)PEOPLE.push(expandName(p.owner));
+    const it=placeOne(p);
+    if(it){placed++;addLog('追加排入「'+p.name+'」→ '+DAYS[it.day]+' '+it.time)}
+    else{S.pool.push({...p,status:'p',targetDay:p.day});pooled++;addLog('追加「'+p.name+'」：本周已排满，优先列入待排')}
+  });
+  if(!add){undoStack.pop();$('undoBtn').disabled=!undoStack.length;toast('没有新内容（都已排或已在待排）',true);return}
+  addLog('增量导入'+all.length+'条：新增'+add+'条（排入'+placed+'条，待排'+pooled+'条），跳过重复'+(all.length-add)+'条');
+  renderPeople();render();toast('增量导入：排入'+placed+'条，待排'+pooled+'条');
+}
+function fillExample(){$('brandInput').value=EXAMPLE_BRAND;$('flowInput').value=EXAMPLE_FLOW;toast('已填入示例，点「识别并排期」生成初版')}
+
+/* ===== 品牌截图识别（浏览器端 OCR） ===== */
+function mergeZh(s){let p=s;for(let k=0;k<3;k++)p=p.replace(/([\u4e00-\u9fa5])\s+(?=[\u4e00-\u9fa5])/g,'$1');return p}
+function parseOcrBrand(text,base){
+  const MONDAY=base||WEEKBASE,out=[];const DN2=['周一','周二','周三','周四','周五','周六','周日'];
+  String(text||'').split(/\n+/).forEach(raw=>{
+    let line=mergeZh(raw.trim());if(!line)return;
+    const dm=line.match(/(\d{4})\s*\/\s*(\d{1,2})\s*\/\s*(\d{1,2})/);if(!dm)return;
+    const dt=new Date(+dm[1],+dm[2]-1,+dm[3]),off=Math.round((dt-MONDAY)/86400000);
+    const day=((off%7)+7)%7,di=line.indexOf(dm[0]);
+    let before=line.slice(0,di),after=line.slice(di+dm[0].length);
+    let time=null;const tm=before.match(/(\d{1,2})\s*[:：]\s*(\d{2})/);
+    if(tm){time=(+tm[1])+':'+tm[2];before=before.replace(tm[0],' ')}
+    before=before.replace(/^\s*\d{1,2}\s*/,'');
+    let content=before.replace(/[\[\]|_|®°•·—\-。，,、.]/g,' ').replace(/\b[A-Za-z]{1,}\b/g,' ').replace(/\s+/g,' ').trim();
+    content=content.replace(/回坦看|坦看|回看/g,'').replace(/\s+/g,' ').trim();
+    const zh=(content.match(/[\u4e00-\u9fa5]/g)||[]).length;
+    if(zh===0)return;if(!time&&zh<=2)return; // 马赛克/乱码行跳过
+    let owner='';after=mergeZh(after);
+    for(const p of PEOPLE){if(after.indexOf(p)>=0||after.indexOf(p.charAt(0))>=0){owner=p;break}}
+    if(!owner){const nm=after.match(/([\u4e00-\u9fa5]{2,4})\s*$/);if(nm)owner=nm[1]}
+    owner=owner.replace(/[国]|回|坦|看/g,'').trim();if(owner.length<2||owner.length>4)owner='';
+    const t=time?(+time.split(':')[0])+'点'+(time.split(':')[1]!=='00'?time.split(':')[1]:''):'';
+    out.push(DN2[day]+t+' '+content+(owner?'（'+owner+'）':''));
+  });
+  return out;
+}
+let ocrWorker=null;
+async function ocrBrandImage(file){
+  if(!file)return;
+  if(typeof Tesseract==='undefined'){toast('识别组件未加载，请检查网络后刷新页面',true);return}
+  const hint=$('ocrHint');const old=hint.textContent;
+  hint.textContent='正在识别图片，首次需下载中文识别包（约10-20MB），请稍候…';
+  try{
+    if(!ocrWorker)ocrWorker=await Tesseract.createWorker('chi_sim+eng');
+    const r=await ocrWorker.recognize(file);
+    const lines=parseOcrBrand(r.data.text,WEEKBASE);
+    if(!lines.length){toast('没识别到有效排期行，请确认截图清晰（马赛克内容会被跳过）',true);hint.textContent=old;return}
+    const cur=$('brandInput').value.trim();
+    $('brandInput').value=(cur?cur+'\n':'')+lines.join('\n');
+    saveState();
+    addLog('识别品牌截图：填入 '+lines.length+' 条（马赛克/乱码行已跳过），请核对后点「识别并排期」');
+    hint.textContent='已识别 '+lines.length+' 条填入上方，请核对后点「识别并排期」';
+    toast('已识别 '+lines.length+' 条填入品牌填报框，请核对');
+  }catch(e){
+    hint.textContent=old;toast('识别失败：'+(e.message||'未知错误'),true);
+  }
+}
+
+function snapshot(){undoStack.push(JSON.parse(JSON.stringify({items:S.items,pool:S.pool,log:S.log})));$('undoBtn').disabled=false}
+function addLog(m){S.log.unshift({n:S.log.length+1,t:new Date().toLocaleTimeString('zh-CN',{hour12:false}),m})}
+function toast(m,warn){const t=$('toast');t.textContent=m;t.className='toast show'+(warn?' warn':'');clearTimeout(t._tm);t._tm=setTimeout(()=>t.className='toast',2600)}
+function loadWeek(n){
+  const d=n===4?data4():data3();S={...d,log:[],week:n};undoStack=[];poolWarn=new Set();
+  $('undoBtn').disabled=true;refreshWeekChrome();
+  addLog('载入'+weekLabel()+'真实数据：已排 '+S.items.length+' 条，待排 '+S.pool.length+' 条');render();
+}
+/* ===== 按周独立存档：切走自动存当前周，切入自动读目标周 ===== */
+function archiveCurrentWeek(){
+  ARCHIVES[weekKey(WEEKBASE)]={items:JSON.parse(JSON.stringify(S.items)),pool:JSON.parse(JSON.stringify(S.pool)),log:JSON.parse(JSON.stringify(S.log))};
+}
+function switchWeekTo(newBase,msg){
+  if(newBase.getTime()===WEEKBASE.getTime()){$('weekStartInput').value=formatDateInput(WEEKBASE);return}
+  archiveCurrentWeek();                       // 先存当前周
+  WEEKBASE=new Date(newBase);
+  const k=weekKey(WEEKBASE),a=ARCHIVES[k];
+  if(a){S.items=JSON.parse(JSON.stringify(a.items));S.pool=JSON.parse(JSON.stringify(a.pool));S.log=JSON.parse(JSON.stringify(a.log))}
+  else{
+    // 仅「下周」把待排带过去作为初版；下下周及更远、过去周均无存档→空白
+    const isNextWeek=WEEKBASE.getTime()===MONDAY.getTime()+7*86400000;
+    const carry=isNextWeek?S.pool.filter(p=>p.status==='p').map(p=>({...p,status:'s',day:(p.targetDay!=null?p.targetDay:p.day),time:p.targetTime||p.time||'9:00'})):[];
+    S.items=carry;S.pool=[];S.log=[];
+  }
+  undoStack=[];$('undoBtn').disabled=true;poolWarn=new Set();
+  refreshWeekChrome();setWeekInput();
+  addLog(msg+' → '+weekLabel()+'：已排 '+S.items.filter(i=>i.status==='s').length+' 条，待排 '+S.pool.length+' 条');
+  render();saveState();autoMarkDelivered();toast(msg+'：'+weekLabel());
+}
+function setWeekStart(val){
+  if(!val)return;const dt=new Date(val+'T00:00:00');if(isNaN(dt))return;
+  dt.setHours(0,0,0,0);dt.setDate(dt.getDate()-((dt.getDay()+6)%7));
+  switchWeekTo(dt,'切换到 '+weekKey(dt)+' 所在周');
+}
+function backToThisWeek(){switchWeekTo(new Date(MONDAY),'已回到本周')}
+function formatDateInput(d){return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
+function refreshWeekChrome(){$('weekTag').textContent=weekLabel();$('sheetTitle').textContent=weekLabel()+'朋友圈宣发排期'}
+function clearAll(){
+  snapshot();const n=S.items.length;S.items=[]; // 只清表格排期；待排内容与两个填报框保留
+  addLog('清空表格排期：移除 '+n+' 条已排内容，待排内容与填报框保留');render();toast('已清空表格排期，待排内容保留（可撤回）');
+}
+
+/* ===== 交互 ===== */
+function cancelItem(id){
+  snapshot();const it=S.items.find(i=>i.id===id);if(!it)return;
+  it.status='c';addLog('取消「'+it.name+'」（'+DAYS[it.day]+' '+(it.time||'')+'）→ 原位标记，其余排期不变');render();toast('已取消（可点「恢复」或顶部「撤回」）');
+}
+function restoreItem(id){
+  snapshot();const it=S.items.find(i=>i.id===id);if(!it)return;
+  it.status='s';addLog('恢复「'+it.name+'」→ 回到'+DAYS[it.day]+' '+(it.time||''));render();toast('已恢复');
+}
+/* 排出：把已排内容从表格移回下方待排区，原日期/时间作为待排预设，可撤回 */
+function ejectItem(id){
+  snapshot();const i=S.items.findIndex(x=>x.id===id);if(i<0)return;
+  const it=S.items[i];
+  S.items.splice(i,1);
+  S.pool.push({...it,status:'p',targetDay:it.day,targetTime:it.time||'9:00'});
+  addLog('排出「'+it.name+'」：从'+DAYS[it.day]+' '+(it.time||'')+'移回待排区（可撤回或重新排入）');
+  render();toast('已排出到待排区（可撤回）');
+}
+function setTime(id,val){
+  const it=S.items.find(i=>i.id===id);if(!it)return;
+  snapshot();it.time=val;addLog('调整「'+it.name+'」分发时间 → '+val);render();
+}
+function setOwner(id,val){
+  const it=S.items.find(i=>i.id===id);if(!it)return;
+  snapshot();const old=it.owner||'未填写';it.owner=val;
+  if(val&&PEOPLE.indexOf(val)<0){PEOPLE.push(expandName(val));renderPeople()}
+  addLog('修改「'+it.name+'」分发负责人：'+old+' → '+(val||'未填写'));
+  render(); // render 内部会 saveState，确保修改立即持久化，刷新不丢失
+}
+function setDeliver(id,val){const it=S.items.find(i=>i.id===id);if(it){it.deliver=val;it.deliverMarked=true;render();toast('分发情况已设为「'+(val||'未填写')+'」，不再被自动标记覆盖')}}
+/* 直接编辑「具体内容」文字：失焦/回车时保存，可撤回，云端自动同步 */
+function setName(id,el){
+  if(!CS.admin){render();return}
+  const it=S.items.find(i=>i.id===id);if(!it)return;
+  const val=(el.textContent||'').replace(/\s+/g,' ').trim();
+  if(val===it.name){el.textContent=it.name;return}
+  if(!val){el.textContent=it.name;toast('内容不能为空',true);return}
+  snapshot();const old=it.name;it.name=val;
+  addLog('修改内容「'+old+'」→「'+val+'」');
+  render();toast('内容已修改');
+}
+
+/* ===== 到点自动标记「已发」 =====
+   条件：已排(status==='s')、分发时间已过、分发情况仍为空或「新增」且未被手动判断过。
+   只在管理员浏览器执行（访客只读不改数据），改动照常上报云端同步给所有设备。
+   用户手动改过分发情况（含改为空）的条目标记 deliverMarked，之后不再自动改。 */
+function itemDueMs(it){
+  const d=new Date(WEEKBASE);d.setDate(d.getDate()+(it.day||0));
+  const m=SLOT_MIN(it.time);d.setHours(Math.floor(m/60),m%60,0,0);
+  return d.getTime();
+}
+function autoMarkDelivered(){
+  if(!CS.admin||S.autoDeliver===false)return 0;
+  const now=Date.now();let n=0;const names=[];
+  S.items.forEach(it=>{
+    if(it.status!=='s'||it.deliverMarked)return;
+    if(it.deliver&&it.deliver!=='新增')return;   // 已手动判断过（已发/延期/不在私域发）不动
+    if(now<itemDueMs(it))return;                  // 还没到分发时间点
+    it.deliver='已发';n++;names.push(it.name);
+  });
+  if(n){
+    addLog('到点自动标记「已发」'+n+'条（时间已过且分发情况未手动修改）：'+names.join('、'));
+    render();toast('已到分发时间，'+n+'条自动标记为「已发」');
+  }
+  return n;
+}
+function toggleAutoDeliver(){
+  S.autoDeliver=S.autoDeliver===false;
+  addLog('到点自动标记「已发」已'+(S.autoDeliver?'开启':'关闭'));
+  render();toast(S.autoDeliver?'已开启：到点未修改的条目自动标「已发」':'已关闭到点自动标记');
+  if(S.autoDeliver)autoMarkDelivered();
+}
+function setForm(id,val){
+  const it=S.items.find(i=>i.id===id);if(!it)return;
+  snapshot();const old=it.form||'视频';it.form=val;
+  addLog('修改「'+it.name+'」形式：'+old+' → '+val);
+  render(); // 持久化，刷新不丢失
+}
+function moveItem(id,dir){
+  const it=S.items.find(i=>i.id===id);if(!it||it.status!=='s')return;
+  // 按整周时间轴找相邻条目
+  const all=S.items.filter(i=>i.status==='s').sort((a,b)=>a.day-b.day||SLOT_MIN(a.time)-SLOT_MIN(b.time));
+  const i=all.findIndex(x=>x.id===id),od=it.day,ot=it.time;
+  if(i<0)return;
+  const j=i+dir;
+  if(j<0||j>=all.length){
+    // 已是整周最前/最后一条 → 跨到相邻的一天（即使那一天还没有内容），时间保持、仅本条变动
+    const nd=od+dir;
+    if(nd<0||nd>6){toast(dir>0?'已在周日，无法再往下':'已在周一，无法再往上',true);return}
+    snapshot();it.day=nd;
+    addLog('调整「'+it.name+'」：'+DAYS[od]+' '+ot+' → '+DAYS[nd]+' '+ot+'（跨到相邻一天，仅本条移动，其他内容不变）');
+    render();
+    if(findConflicts().has(it.id))toast('已移到'+DAYS[nd]+'，但与相邻内容间隔不足1小时（已标红），可点时间下拉再改',true);
+    else toast('已移到'+DAYS[nd]+'，可再点时间下拉调整');
+    return;
+  }
+  const other=all[j];
+  snapshot();
+  if(it.day===other.day&&it.time===other.time){
+    // 同天同时间：交换存储顺序，渲染按稳定排序 → 显示位置真正改变，时间保持不变（冲突仍标红，之后可再改）
+    const ai=S.items.indexOf(it),bi=S.items.indexOf(other);
+    S.items[ai]=other;S.items[bi]=it;
+    addLog('调整「'+it.name+'」顺序：与「'+other.name+'」同时间互换位置（时间不变，间隔不足1小时已标红，可再点时间调整）');
+  }else{
+    // 跨天/跨时：只把本条挪到相邻条目的日期+时间，其余内容不变
+    it.day=other.day;it.time=other.time;
+    addLog('调整「'+it.name+'」顺序：'+DAYS[od]+' '+ot+' → '+DAYS[it.day]+' '+it.time+'（仅本条移动，其他内容不变）');
+  }
+  render();
+  if(findConflicts().has(it.id))toast('顺序已调整，但与相邻内容间隔不足1小时（已标红），可点时间下拉再改',true);
+  else toast('顺序已调整');
+}
+function setPoolTargetDay(idx,val){const p=S.pool[idx];if(p){const old=p.targetDay;snapshot();p.targetDay=+val;p.targetTime=null;addLog('待排「'+p.name+'」排入日 '+(old!=null?DAYS[old]:'未定')+' → '+DAYS[val]);renderPoolOnly();saveState()}}
+function setPoolTargetTime(idx,val){const p=S.pool[idx];if(p){const old=p.targetTime;snapshot();p.targetTime=val;addLog('待排「'+p.name+'」时间 '+(old||'默认')+' → '+val);renderPoolOnly();saveState()}}
+function placePoolItem(idx){
+  const p=S.pool[idx];if(!p)return;
+  const d=(p.targetDay!=null?p.targetDay:p.day);
+  const t=p.targetTime||pickTime(d)||'9:00';
+  snapshot();
+  const it={...p,id:uid(),day:d,time:t,status:'s'};
+  S.items.push(it);S.pool.splice(idx,1);poolWarn=new Set();
+  addLog('手动排入「'+p.name+'」→ 指定 '+DAYS[d]+' '+t);
+  render();
+  if(findConflicts().has(it.id))toast('已排入 '+DAYS[d]+' '+t+'，但与相邻内容间隔不足1小时（已标红）',true);
+  else toast('已排入 '+DAYS[d]+' '+t);
+}
+function removePoolItem(idx){
+  if(idx<0||idx>=S.pool.length)return;
+  snapshot();const p=S.pool[idx];S.pool.splice(idx,1);poolWarn=new Set();
+  addLog('删除待排内容「'+p.name+'」');render();toast('已删除「'+p.name+'」');
+}
+/* 手动录入待排视频：自动识别账号/日期/类型，只进待排不自动排期 */
+function addPoolManual(){
+  const txt=$('poolInput').value||'';
+  const all=parseFlow(txt); // 待排区只收视频，避免再走 parseBrand 把同一行重复识别成品牌
+  if(!all.length){toast('没识别到内容，请按「周几：内容【干货/广告视频】」格式填写',true);return}
+  snapshot();let add=0;
+  all.forEach(p=>{
+    if(S.items.some(i=>i.name===p.name)||S.pool.some(x=>x.name===p.name))return;
+    if(p.owner&&PEOPLE.indexOf(p.owner)<0)PEOPLE.push(expandName(p.owner));
+    S.pool.push({...p,status:'p'});add++;
+    addLog('录入待排（待定）「'+p.name+'」· '+DAYS[p.day]);
+  });
+  if(!add){undoStack.pop();$('undoBtn').disabled=!undoStack.length;toast('内容都已存在，未重复添加',true);return}
+  $('poolInput').value='';renderPeople();render();
+  toast('已加入待排 '+add+' 条（待定，可手动排入或排到下周）');
+}
+/* 待排项标记「排到下周」：仅打标记留在待排区，本周不排，等下周处理 */
+function toggleNextWeek(idx){
+  const p=S.pool[idx];if(!p)return;
+  snapshot();p.nextWeek=!p.nextWeek;
+  addLog('「'+p.name+'」'+(p.nextWeek?'标记为排到下周（本周保持待定）':'取消下周标记'));
+  render();toast(p.nextWeek?'已标记排到下周，本周不排':'已取消下周标记');
+}
+function undo(){
+  if(!undoStack.length)return;const s=undoStack.pop();
+  S.items=s.items;S.pool=s.pool;S.log=s.log;poolWarn=new Set();
+  $('undoBtn').disabled=!undoStack.length;addLog('撤回上一步');render();toast('已撤回');
+}
+function reset(){loadWeek(S.week);toast('已重置')}
+function toggleMore(){
+  var m=$('moreMenu'),open=m.style.display!=='none';
+  m.style.display=open?'none':'flex';
+  $('moreBtn').textContent=open?'更多操作 ▾':'更多操作 ▴';
+}
+document.addEventListener('click',function(e){
+  if(!e.target.closest('.more-wrap')){if($('moreMenu').style.display!=='none')toggleMore();return}
+  if(e.target.closest('.more-menu button'))toggleMore();
+});
+
+/* ===== 人员名单 ===== */
+function renderPeople(){
+  $('peopleChips').innerHTML=PEOPLE.map((p,i)=>'<span class="chip">'+esc(p)+'<span class="del" title="删除" onclick="removePerson('+i+')">×</span></span>').join('');
+}
+function addPerson(){
+  let v=$('newPerson').value.trim();if(!v)return;
+  v=expandName(v);
+  if(PEOPLE.indexOf(v)<0){PEOPLE.push(v);addLog('补充人员/账号：'+v)}
+  $('newPerson').value='';renderPeople();render();toast('已添加：'+v+'（排期表负责人下拉已同步）');
+}
+function removePerson(i){PEOPLE.splice(i,1);renderPeople();render()}
+
+/* ===== 间隔冲突 ===== */
+function findConflicts(){
+  const c=new Set();
+  for(let d=0;d<7;d++){const a=act(d);
+    for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){
+      if(Math.abs(SLOT_MIN(a[i].time)-SLOT_MIN(a[j].time))<60){c.add(a[i].id);c.add(a[j].id)}
+    }
+  }
+  return c;
+}
+
+/* ===== 渲染 ===== */
+function render(){
+  const conflict=findConflicts();const rows=[];
+  for(let d=0;d<7;d++){
+    const all=S.items.filter(i=>i.day===d)
+      .map(it=>({it,c:it.status==='c'}))
+      .sort((x,y)=>SLOT_MIN(x.it.time)-SLOT_MIN(y.it.time));
+    all.forEach((row,idx)=>{
+      const it=row.it,isC=row.c,cf=conflict.has(it.id);
+      const timeCell=isC?'<td><span class="cancel-tag">'+(it.time||'—')+'<br>已取消</span></td>'
+        :'<td'+(cf?' class="dup"':'')+'><select class="inline" onchange="setTime(\''+it.id+'\',this.value)">'+slotOpts(it.time)+'</select>'+(cf?'<span class="dup-flag">间隔&lt;1h</span>':'')+'</td>';
+      const ctrl=isC?'<span style="float:right;white-space:nowrap"><button class="mbtn restore" onclick="restoreItem(\''+it.id+'\')">恢复</button></span>'
+        :'<span style="float:right;white-space:nowrap">'
+          +'<button class="mbtn" title="上移" onclick="moveItem(\''+it.id+'\',-1)">↑</button>'
+          +'<button class="mbtn" title="下移" onclick="moveItem(\''+it.id+'\',1)">↓</button>'
+          +'<button class="mbtn out" title="排出到待排区，可撤回" onclick="ejectItem(\''+it.id+'\')">排出</button>'
+          +'<button class="mbtn x" title="取消" onclick="cancelItem(\''+it.id+'\')">×</button></span>';
+      const editable=!isC&&CS.admin;
+      const nmAttr=editable?' contenteditable="true" spellcheck="false" data-nid="'+it.id+'" data-orig="'+esc(it.name)+'" onkeydown="if(event.key===\'Enter\'){event.preventDefault();this.blur()}" onblur="setName(\''+it.id+'\',this)" title="点击可直接修改文字，回车或点别处保存"':'';
+      const nameCell='<td class="name">'+ctrl+'<span class="'+(!isC?'nm'+(editable?' nm-edit':''):'nm row-cancel')+'"'+nmAttr+'>'+esc(it.name)+'</span></td>';
+      const whoCell=isC?'<td>'+esc(it.owner)+'</td>':'<td><select class="inline" onchange="setOwner(\''+it.id+'\',this.value)">'+peopleOpts(it.owner)+'</select></td>';
+      const delCell=isC?'<td><span class="cancel-tag">已取消</span></td>':'<td><select class="inline '+(it.deliver?'st-'+esc(it.deliver):'')+'" onchange="setDeliver(\''+it.id+'\',this.value)">'+DELIVER.map(v=>'<option'+(v===it.deliver?' selected':'')+'>'+v+'</option>').join('')+'</select></td>';
+      const dateCell=idx===0?'<td class="date" rowspan="'+all.length+'">'+dayLabel(d)+'</td>':'';
+      const formCell=isC?'<td>'+esc(it.form||'视频')+'</td>':'<td><select class="inline" onchange="setForm(\''+it.id+'\',this.value)">'+formOpts(it.form||'视频')+'</select></td>';
+      rows.push('<tr class="data '+(idx%2?'alt':'')+(d>=5?' wkend':'')+'">'+dateCell+timeCell+formCell+nameCell+whoCell+delCell+'</tr>');
+    });
+  }
+  $('sched').innerHTML=rows.join('')||'<tr><td colspan="6" style="padding:26px;color:var(--muted)">点「识别并排期」生成初版</td></tr>';
+  $('stat').textContent='已排 '+S.items.filter(i=>i.status==='s').length+' 条 · 待排 '+S.pool.length+' 条';
+  $('sheetFoot').innerHTML=(conflict.size?'<span class="alert">⚠ 有 '+(conflict.size/2)+' 组相邻内容间隔不足 1 小时（时间格已标红）；仍可用 ↑↓ 调整顺序，之后再点时间下拉改时间。</span> ':'')
+    +'提示：↑↓ 调顺序（同时间可换位、当天末条可跨到次日），排出＝移回待排区（可撤回），× 取消（可恢复）；周末浅蓝底。';
+  renderPoolOnly();
+  $('log').innerHTML=S.log.map(l=>'<div><span class="t">['+l.t+']</span>'+esc(l.m)+'</div>').join('')||'<div style="color:var(--muted)">暂无变动</div>';
+  $('logN').textContent=S.log.length+' 条';$('undoBtn').disabled=!undoStack.length;
+  if($('autoDeliverChk'))$('autoDeliverChk').checked=S.autoDeliver!==false;
+  saveState();
+}
+/* 待排区按「排入日 + 时间」排序：周一→周日、同日按时间从早到晚；
+   改排入日/时间后调用 renderPoolOnly 会立即重排，按钮下标与排序后数组保持一致 */
+function sortPool(){
+  const dayOf=p=>(p.targetDay!=null?p.targetDay:(p.day!=null?p.day:0));
+  const minOf=p=>SLOT_MIN(p.targetTime||p.time||'9:00');
+  S.pool.sort((a,b)=>(dayOf(a)-dayOf(b))||(minOf(a)-minOf(b)));
+}
+function renderPoolOnly(){
+  sortPool();
+  const list=S.pool.map((p,i)=>({p,i}));
+  const head='<div class="pool-head"><span>内容</span><span>负责人</span><span>排入日</span><span>时间</span><span>排入</span><span>删除</span><span>下周</span></div>';
+  $('poolList').innerHTML=head+(list.length?list.map(({p,i})=>
+    '<div class="pool-row'+(poolWarn.has(i)?' dup':'')+(p.nextWeek?' next':'')+'">'
+    +'<span class="pnm" title="'+esc(p.name)+'">'+esc(p.name)+(p.nextWeek?'<span class="tag-next">下周</span>':'')+'</span>'
+    +'<span>'+esc(p.owner||'—')+'</span>'
+    +'<select title="排入日" onchange="setPoolTargetDay('+i+',this.value)">'+dayOpts(p.targetDay!=null?p.targetDay:p.day)+'</select>'
+    +'<select title="排入时间" onchange="setPoolTargetTime('+i+',this.value)">'+slotOpts(p.targetTime||'9:00')+'</select>'
+    +'<button onclick="placePoolItem('+i+')">排入</button>'
+    +'<button class="del" onclick="removePoolItem('+i+')">删除</button>'
+    +'<button class="wk" onclick="toggleNextWeek('+i+')">'+(p.nextWeek?'取消':'排下周')+'</button></div>').join('')
+    :'<div class="empty">无待排内容</div>');
+}
+
+/* ===== 导出 ===== */
+function exportText(){
+  let s=weekLabel()+'朋友圈宣发排期\n';
+  for(let d=0;d<7;d++){
+    const a=act(d).sort((x,y)=>SLOT_MIN(x.time)-SLOT_MIN(y.time));
+    const c=S.items.filter(i=>i.day===d&&i.status==='c').sort((x,y)=>SLOT_MIN(x.time)-SLOT_MIN(y.time));
+    if(!a.length&&!c.length)continue;
+    s+=fullDay(d)+'\n';
+    a.concat(c).forEach(x=>{s+=(x.time||'—')+' '+x.name+(x.status==='c'?'（已取消）':'')+'\n'});
+    s+='\n';
+  }
+  const blob=new Blob([s],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=weekLabel()+'朋友圈宣发排期.txt';a.click();URL.revokeObjectURL(a.href);toast('文本已导出（在浏览器「下载」中查看）');
+}
+function exportImage(){
+  const FONT='"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif';
+  const groups=[];
+  for(let d=0;d<7;d++){
+    const a=act(d).sort((x,y)=>SLOT_MIN(x.time)-SLOT_MIN(y.time));
+    const c=S.items.filter(i=>i.day===d&&i.status==='c');
+    const rows=a.concat(c);if(rows.length)groups.push({d,rows});
+  }
+  const total=groups.reduce((s,g)=>s+g.rows.length,0);
+  const done=S.items.filter(i=>i.status==='s'&&i.deliver==='已发').length;
+  const wl=weekLabel(),mm=wl.match(/^(.*?)（(.*?)）$/);
+  const sub=mm?(mm[1]+' · '+mm[2].replace('-',' — ')):wl;
+  const PAGE=920,P=22,TOP=104,CHEAD=52,CPAD=8,CGAP=16,NOTE=46,BOT=40;
+  const COL=[58,62,490,108,66],GAP=12,IX=[P+24];
+  for(let i=0;i<4;i++)IX.push(IX[i]+COL[i]+GAP);
+  const contentW=COL[2]-6;
+  const rr=(c,xx,yy,w,h,r)=>{r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(xx+r,yy);c.lineTo(xx+w-r,yy);c.quadraticCurveTo(xx+w,yy,xx+w,yy+r);c.lineTo(xx+w,yy+h-r);c.quadraticCurveTo(xx+w,yy+h,xx+w-r,yy+h);c.lineTo(xx+r,yy+h);c.quadraticCurveTo(xx,yy+h,xx,yy+h-r);c.lineTo(xx,yy+r);c.quadraticCurveTo(xx,yy,xx+r,yy);c.closePath()};
+  const rrTop=(c,xx,yy,w,h,r)=>{c.beginPath();c.moveTo(xx,yy+h);c.lineTo(xx,yy+r);c.quadraticCurveTo(xx,yy,xx+r,yy);c.lineTo(xx+w-r,yy);c.quadraticCurveTo(xx+w,yy,xx+w,yy+r);c.lineTo(xx+w,yy+h);c.closePath()};
+  const wrap=(c,t,maxW,font)=>{c.font=font;const out=[];let cur='';for(const ch of String(t)){if(c.measureText(cur+ch).width>maxW&&cur){out.push(cur);cur=ch}else cur+=ch}if(cur)out.push(cur);return out.length?out:['']};
+  const FORMCLR={视频:['#e4f4f0','#0f8a7a'],海报:['#fff1df','#d98324'],图片:['#eeeafc','#7c3aed'],推文:['#e6f5ea','#2e9b57'],直播:['#e7edfd','#3966c4'],链接:['#e7edfd','#3966c4']};
+  let bodyH=0;
+  const meas=document.createElement('canvas').getContext('2d');
+  groups.forEach(g=>{
+    g.lines=g.rows.map(it=>wrap(meas,it.name,contentW,'600 15px '+FONT));
+    g.rh=g.lines.map(ls=>Math.max(60,30+ls.length*24));
+    bodyH+=CHEAD+CPAD*2+g.rh.reduce((a,b)=>a+b,0)+CGAP;
+  });
+  const h=P+TOP+bodyH+NOTE+BOT;
+  const cv=document.createElement('canvas');cv.width=PAGE*2;cv.height=h*2;
+  const x=cv.getContext('2d');x.scale(2,2);
+  x.fillStyle='#f5f7f8';x.fillRect(0,0,PAGE,h);x.textBaseline='middle';
+  x.textAlign='left';x.fillStyle='#1c2b33';x.font='800 30px '+FONT;x.fillText('朋友圈宣发排期',P+10,P+30);
+  x.fillStyle='#8798a2';x.font='14px '+FONT;x.fillText(sub,P+10,P+62);
+  const meta=(parts,ry)=>{let tw=0;parts.forEach(q=>{x.font=q[2];tw+=x.measureText(q[0]).width});let xx=PAGE-P-10-tw;parts.forEach(q=>{x.font=q[2];x.fillStyle=q[1];x.fillText(q[0],xx,ry);xx+=x.measureText(q[0]).width})};
+  meta([['本周共 ','#8798a2','13px '+FONT],[String(total),'#1c2b33','800 20px '+FONT],[' 条内容','#8798a2','13px '+FONT]],P+30);
+  meta([['已发 ','#8798a2','13px '+FONT],[String(done),'#1c2b33','800 20px '+FONT],[' 条','#8798a2','13px '+FONT]],P+60);
+  let y=P+TOP;
+  groups.forEach(g=>{
+    const wk=g.d>=5,rh=g.rh.reduce((a,b)=>a+b,0),ch=CHEAD+CPAD*2+rh;
+    const cardBg=wk?'#f4fbf9':'#ffffff',bd=wk?'#dcefe9':'#eef1f2';
+    rr(x,P,y,PAGE-P*2,ch,16);x.fillStyle=cardBg;x.fill();x.strokeStyle=bd;x.lineWidth=1;x.stroke();
+    rrTop(x,P,y,PAGE-P*2,CHEAD,16);x.fillStyle=wk?'#f4fbfd':'#fbfdfd';x.fill();
+    x.strokeStyle=bd;x.beginPath();x.moveTo(P+1,y+CHEAD+.5);x.lineTo(PAGE-P-1,y+CHEAD+.5);x.stroke();
+    const dt=new Date(WEEKBASE);dt.setDate(dt.getDate()+g.d);
+    x.textAlign='left';x.font='800 17px '+FONT;x.fillStyle=wk?'#0f8a7a':'#1c2b33';
+    const dn=DAYS[g.d];x.fillText(dn,P+24,y+CHEAD/2);const dnw=x.measureText(dn).width;
+    x.fillStyle='#9aa9b2';x.font='12px '+FONT;x.fillText((dt.getMonth()+1)+'.'+dt.getDate(),P+24+dnw+9,y+CHEAD/2);
+    const cnt=g.rows.length+' 条';x.font='12px '+FONT;const cwid=x.measureText(cnt).width+24;
+    rr(x,PAGE-P-24-cwid,y+CHEAD/2-12,cwid,24,12);x.fillStyle='#f0f4f5';x.fill();
+    x.fillStyle='#8798a2';x.textAlign='center';x.fillText(cnt,PAGE-P-24-cwid/2,y+CHEAD/2);
+    let ry=y+CHEAD+CPAD;
+    g.rows.forEach((it,ri)=>{
+      const rh2=g.rh[ri],isC=it.status==='c',lines=g.lines[ri],mid=ry+rh2/2;
+      x.textAlign='left';x.font='700 14px '+FONT;x.fillStyle=isC?'#c0392b':'#5b6d77';
+      x.fillText(isC?'已取消':(it.time||'—'),IX[0],mid);
+      const fm=it.form||'视频',cl=FORMCLR[fm]||FORMCLR['视频'],cw2=62,chh=26;
+      rr(x,IX[1],mid-chh/2,cw2,chh,8);x.fillStyle=cl[0];x.fill();
+      x.fillStyle=cl[1];x.font='700 12px '+FONT;x.textAlign='center';x.fillText(fm,IX[1]+cw2/2,mid);
+      x.textAlign='left';x.font='600 15px '+FONT;x.fillStyle=isC?'#c0392b':'#232d3b';
+      const lh=24,ty=mid-(lines.length-1)*lh/2;
+      lines.forEach((ln,li)=>{x.fillText(ln,IX[2],ty+li*lh);if(isC){const ww=x.measureText(ln).width;x.strokeStyle='#c0392b';x.lineWidth=1;x.beginPath();x.moveTo(IX[2],ty+li*lh);x.lineTo(IX[2]+ww,ty+li*lh);x.stroke()}});
+      const av=String(it.owner||'—')[0];
+      x.beginPath();x.arc(IX[3]+13,mid,13,0,Math.PI*2);x.fillStyle='#e4f4f0';x.fill();
+      x.fillStyle='#0f8a7a';x.font='700 12px '+FONT;x.textAlign='center';x.fillText(av,IX[3]+13,mid);
+      x.textAlign='left';x.fillStyle='#5b6d77';x.font='13px '+FONT;x.fillText(it.owner||'',IX[3]+32,mid);
+      x.textAlign='right';
+      if(isC){x.fillStyle='#c0392b';x.font='700 12px '+FONT;x.fillText('已取消',IX[4]+COL[4],mid)}
+      else if(it.deliver==='已发'){x.fillStyle='#0f9d7a';x.font='700 12px '+FONT;x.fillText('✓ 已发',IX[4]+COL[4],mid)}
+      else if(it.deliver){x.fillStyle='#a07b55';x.font='12px '+FONT;x.fillText(it.deliver,IX[4]+COL[4],mid)}
+      else{x.fillStyle='#aebbc2';x.font='12px '+FONT;x.fillText('待发',IX[4]+COL[4],mid)}
+      if(ri<g.rows.length-1){x.strokeStyle='#f2f5f5';x.lineWidth=1;x.beginPath();x.moveTo(P+24,ry+rh2+.5);x.lineTo(PAGE-P-24,ry+rh2+.5);x.stroke()}
+      ry+=rh2;
+    });
+    y+=ch+CGAP;
+  });
+  x.textAlign='center';x.fillStyle='#a9b7be';x.font='12px '+FONT;x.fillText('以上为确定宣发内容，会根据当天实际产出微调宣传顺序',PAGE/2,y+NOTE/2);
+  cv.toBlob(function(blob){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=weekLabel()+'朋友圈宣发排期.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('排期图片已导出（在浏览器「下载」中查看）')},'image/png');
+}
+
+/* ===== 本地保存 + 每周自动更新日期 ===== */
+const LS_KEY='pyq_sched_v1';
+function setWeekInput(){const v=WEEKBASE;$('weekStartInput').value=v.getFullYear()+'-'+pad2(v.getMonth()+1)+'-'+pad2(v.getDate())}
+function saveState(){try{
+  localStorage.setItem(LS_KEY,JSON.stringify({items:S.items,pool:S.pool,log:S.log,week:S.week,
+    archives:ARCHIVES,
+    people:PEOPLE,brand:$('brandInput').value,flow:$('flowInput').value,weekStart:WEEKBASE.getTime(),seq:seq,timeRuleV2:S.timeRuleV2===true,restoredManual:S.restoredManual===true,autoDeliver:S.autoDeliver!==false}));
+}catch(e){}
+  if(!CS.applying) schedulePush(); // 管理员改动后自动上报（应用远程状态时不回推）
+}
+/* 一次性补回此前被误清空的手动排入视频：表格为空且未恢复过时执行 */
+function restoreManualOnce(){
+  if(S.restoredManual)return false;
+  if(S.items.length>0){S.restoredManual=true;return false} // 用户已有排期，不覆盖
+  snapshot();
+  RESTORE_MANUAL.forEach(p=>{S.items.push({...p,id:uid(),deliver:'',status:'s'})});
+  S.restoredManual=true;
+  addLog('自动恢复此前手动排入的 '+RESTORE_MANUAL.length+' 条视频（原日期时间，可撤回）');
+  return true;
+}
+function loadState(){try{
+  const raw=localStorage.getItem(LS_KEY);if(!raw)return false;
+  const o=JSON.parse(raw);if(!o||!Array.isArray(o.items))return false;
+  S={items:o.items,pool:o.pool||[],log:o.log||[],week:o.week||4,restoredManual:o.restoredManual===true,autoDeliver:o.autoDeliver!==false};
+  ARCHIVES=(o.archives&&typeof o.archives==='object'&&!Array.isArray(o.archives))?o.archives:{};
+  mergeHistory();
+  if(Array.isArray(o.people)&&o.people.length)PEOPLE=o.people;
+  seq=o.seq||0;$('brandInput').value=o.brand||'';$('flowInput').value=o.flow||'';
+  const stored=new Date(o.weekStart);
+  let bumped=false;
+  if(isNaN(stored)||stored<MONDAY){WEEKBASE=new Date(MONDAY);bumped=true}
+  else WEEKBASE=stored;
+  if(o.timeRuleV2!==true){normalizeTimes(true);S.timeRuleV2=true;try{localStorage.setItem(LS_KEY,JSON.stringify(Object.assign({},o,{timeRuleV2:true,items:S.items,log:S.log})))}catch(e){}}
+  else S.timeRuleV2=true;
+  return bumped?'bumped':true;
+}catch(e){return false}}
+
+/* ===== 初始化 ===== */
+mergeHistory();
+const restored=loadState();
+if(normalizeNames()){
+  addLog('人员名单中的单字姓氏已自动补全为全名并去重');
+  saveState();
+}
+if(restored){
+  if(restored==='bumped')addLog('日期已自动更新到本周：'+weekLabel());
+  if(restoreManualOnce())saveState();
+  refreshWeekChrome();setWeekInput();renderPeople();render();
+}else{
+  $('brandInput').value=EXAMPLE_BRAND;$('flowInput').value=EXAMPLE_FLOW;
+  refreshWeekChrome();setWeekInput();renderPeople();doSchedule(false);
+}
+
+/* ===== 云端启动：SDK 初始化 → 恢复管理员会话 → 拉取共享状态 → 启动轮询 ===== */
+cloudInit();
+(function bootCloud(){
+  // 恢复本标签页内的管理员会话（刷新不掉，关闭标签页失效）
+  try{
+    const sess=JSON.parse(sessionStorage.getItem('pyq_admin_session')||'null');
+    if(sess&&sess.u&&sess.p){CS.admin=true;CS.user=sess.u;CS.pass=sess.p}
+  }catch(e){}
+  applyAuthUI();
+  if(!CS.ready){setSyncDot(false);return}
+  (async()=>{
+    const r=await cloudPull();
+    if(r&&Array.isArray(r.state.items)){
+      CS.remoteSig=sigOf(r.state);CS.remoteAt=r.updated_at;
+      // 云端为空但本机有数据：管理员登录后由 submitLogin 负责上报；访客保留本机缓存展示
+      if(r.state.items.length>0||CS.admin)applyRemoteState(r.state);
+      setSyncDot(true);
+    }else setSyncDot(false);
+    CS.timer=setInterval(cloudPoll,5000); // 每 5 秒同步一次，多设备实时查看
+  })();
+})();
+/* 到点自动标记：打开页面立即补标一次，之后每 30 秒检查；切周时也检查 */
+autoMarkDelivered();
+CS.autoTm=setInterval(autoMarkDelivered,30000);
+window.addEventListener('visibilitychange',()=>{if(!document.hidden)autoMarkDelivered()});
+</script>
+</body>
+</html>
